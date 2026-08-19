@@ -45,7 +45,9 @@ class DocumentViewerActivity : AppCompatActivity() {
             var tempFile: File? = null
             try {
                 tempFile = withContext(Dispatchers.IO) {
-                    val file = File(cacheDir, "doc_${System.nanoTime()}.tmp")
+                    val fileName = FileSaveManager.getFileName(this@DocumentViewerActivity, uri, "document")
+                    val ext = fileName.substringAfterLast('.', "tmp")
+                    val file = File(cacheDir, "doc_${System.nanoTime()}.$ext")
                     contentResolver.openInputStream(uri)?.use { input ->
                         FileOutputStream(file).use { output -> input.copyTo(output) }
                     }

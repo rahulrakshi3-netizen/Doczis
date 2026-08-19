@@ -132,17 +132,16 @@
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/centerFab"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:contentDescription="Add file"
         android:src="@drawable/ic_add"
         app:backgroundTint="@color/fab_start"
         app:fabSize="mini"
         app:layout_constraintBottom_toTopOf="@id/bottomNavigation"
-        android:layout_marginBottom="12dp"
+        android:layout_marginBottom="16dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:tint="@color/on_primary"
-        app:elevation="6dp" />
+        app:tint="@color/on_primary" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

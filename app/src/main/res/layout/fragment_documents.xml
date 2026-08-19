@@ -67,7 +67,7 @@
                 style="@style/Widget.Doczis.Chip.Filter"
                 android:layout_width="wrap_content"
                 android:layout_height="32dp"
-                android:text="DOCX"
+                android:text="DOCX / PPTX"
                 android:textSize="13sp" />
 
             <com.google.android.material.chip.Chip
