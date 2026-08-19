@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Outer glow -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/fab_glow" />
+            <corners android:radius="28dp" />
+        </shape>
+    </item>
+    <!-- Inner card -->
+    <item
+        android:bottom="2dp"
+        android:left="2dp"
+        android:right="2dp"
+        android:top="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/brand_green" />
+            <corners android:radius="26dp" />
+        </shape>
+    </item>
+</layer-list>
