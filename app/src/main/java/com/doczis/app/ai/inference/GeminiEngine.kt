@@ -1,6 +1,7 @@
 package com.doczis.app.ai.inference
 
 import com.doczis.app.BuildConfig
+import com.doczis.app.ai.model.AiImage
 import com.doczis.app.ai.model.AiResult
 import com.doczis.app.util.SettingsManager
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,7 @@ class GeminiEngine @Inject constructor(
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
+        .readTimeout(300, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
@@ -35,96 +36,132 @@ class GeminiEngine @Inject constructor(
         // No-op: Gemini is a cloud API, no local model to load.
     }
 
-    override suspend fun generate(prompt: String, maxTokens: Int): Flow<AiResult> = channelFlow {
+    override suspend fun generate(
+        prompt: String,
+        maxTokens: Int,
+        images: List<AiImage>
+    ): Flow<AiResult> = channelFlow {
         val key = resolveApiKey()
         if (key.isBlank()) {
-            send(AiResult.Error("No Gemini API key configured. Add one in Settings."))
+            send(AiResult.Error(NO_KEY_MESSAGE))
             send(AiResult.Done)
             return@channelFlow
         }
 
-        withContext(Dispatchers.IO) {
-            try {
-                val url = "$BASE_URL/models/$MODEL:generateContent?key=$key"
-                val body = buildRequestBody(prompt, maxTokens)
-                val request = Request.Builder()
-                    .url(url)
-                    .post(body.toRequestBody(jsonMediaType))
-                    .build()
+        val body = buildRequestBody(prompt, maxTokens, images)
 
-                client.newCall(request).execute().use { response ->
-                    val responseBody = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) {
-                        send(AiResult.Error(mapHttpError(response.code, responseBody)))
-                    } else {
-                        val text = extractTextFromJson(responseBody)
-                        send(AiResult.TextResponse(text))
+        withContext(Dispatchers.IO) {
+            for ((index, model) in MODEL_CHAIN.withIndex()) {
+                var shouldTryFallback = false
+                try {
+                    val url = "$BASE_URL/models/$model:generateContent?key=$key"
+                    val request = Request.Builder()
+                        .url(url)
+                        .post(body.toRequestBody(jsonMediaType))
+                        .build()
+
+                    client.newCall(request).execute().use { response ->
+                        val responseBody = response.body?.string().orEmpty()
+                        when {
+                            response.code == 429 && index < MODEL_CHAIN.lastIndex ->
+                                shouldTryFallback = true
+                            !response.isSuccessful ->
+                                send(AiResult.Error(mapHttpError(response.code, responseBody)))
+                            else ->
+                                send(AiResult.TextResponse(extractTextFromJson(responseBody)))
+                        }
                     }
+                } catch (e: Exception) {
+                    send(AiResult.Error("Request failed: ${e.message ?: "unknown error"}"))
                 }
-            } catch (e: Exception) {
-                send(AiResult.Error("Request failed: ${e.message ?: "unknown error"}"))
-            } finally {
-                send(AiResult.Done)
+                if (!shouldTryFallback) break
             }
+            send(AiResult.Done)
         }
     }
 
-    override suspend fun generateStreaming(prompt: String, maxTokens: Int): Flow<AiResult> = channelFlow {
+    override suspend fun generateStreaming(
+        prompt: String,
+        maxTokens: Int,
+        images: List<AiImage>
+    ): Flow<AiResult> = channelFlow {
         val key = resolveApiKey()
         if (key.isBlank()) {
-            send(AiResult.Error("No Gemini API key configured. Add one in Settings."))
+            send(AiResult.Error(NO_KEY_MESSAGE))
             send(AiResult.Done)
             return@channelFlow
         }
 
         val context = currentCoroutineContext()
+        val body = buildRequestBody(prompt, maxTokens, images)
+
         withContext(Dispatchers.IO) {
-            try {
-                val url = "$BASE_URL/models/$MODEL:streamGenerateContent?alt=sse&key=$key"
-                val body = buildRequestBody(prompt, maxTokens)
-                val request = Request.Builder()
-                    .url(url)
-                    .post(body.toRequestBody(jsonMediaType))
-                    .build()
+            outer@ for ((index, model) in MODEL_CHAIN.withIndex()) {
+                var shouldTryFallback = false
+                try {
+                    val url = "$BASE_URL/models/$model:streamGenerateContent?alt=sse&key=$key"
+                    val request = Request.Builder()
+                        .url(url)
+                        .post(body.toRequestBody(jsonMediaType))
+                        .build()
 
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        val errorBody = response.body?.string().orEmpty()
-                        send(AiResult.Error(mapHttpError(response.code, errorBody)))
-                        return@use
-                    }
+                    client.newCall(request).execute().use { response ->
+                        if (response.code == 429 && index < MODEL_CHAIN.lastIndex) {
+                            shouldTryFallback = true
+                            return@use
+                        }
 
-                    val source = response.body?.source() ?: return@use
-                    var accumulated = ""
-                    while (context.isActive) {
-                        val line = source.readUtf8Line() ?: break
-                        if (!line.startsWith("data:")) continue
-                        val data = line.removePrefix("data:").trim()
-                        if (data.isBlank() || data == "[DONE]") continue
+                        if (!response.isSuccessful) {
+                            val errorBody = response.body?.string().orEmpty()
+                            send(AiResult.Error(mapHttpError(response.code, errorBody)))
+                            return@use
+                        }
 
-                        val fullText = extractStreamText(data)
-                        if (fullText != null) {
-                            val delta = if (fullText.length > accumulated.length) {
-                                fullText.substring(accumulated.length)
-                            } else ""
-                            accumulated = fullText
-                            if (delta.isNotEmpty()) {
-                                send(AiResult.StreamingToken(delta))
+                        if (index > 0) {
+                            send(
+                                AiResult.StreamingToken(
+                                    "(Backup model active — primary daily free quota reached.)\n\n"
+                                )
+                            )
+                        }
+
+                        val source = response.body?.source() ?: return@use
+                        var receivedLength = 0
+                        var truncated = false
+                        while (context.isActive) {
+                            val line = source.readUtf8Line() ?: break
+                            if (!line.startsWith("data:")) continue
+                            val data = line.removePrefix("data:").trim()
+                            if (data.isBlank() || data == "[DONE]") continue
+
+                            if (readFinishReason(data) == "MAX_TOKENS") truncated = true
+
+                            val chunkText = extractStreamText(data)
+                            if (!chunkText.isNullOrEmpty()) {
+                                receivedLength += chunkText.length
+                                send(AiResult.StreamingToken(chunkText))
                             }
                         }
+                        if (truncated && receivedLength > 0) {
+                            send(
+                                AiResult.StreamingToken(
+                                    "\n\n(Response cut off by length limit — ask \"continue\" for the rest.)"
+                                )
+                            )
+                        }
+                    }
+                } catch (e: GeminiApiException) {
+                    if (context.isActive && !shouldTryFallback) {
+                        send(AiResult.Error(e.message ?: "API error"))
+                    }
+                } catch (e: Exception) {
+                    if (context.isActive && !shouldTryFallback) {
+                        send(AiResult.Error("Request failed: ${e.message ?: "unknown error"}"))
                     }
                 }
-            } catch (e: GeminiApiException) {
-                if (context.isActive) {
-                    send(AiResult.Error(e.message ?: "API error"))
-                }
-            } catch (e: Exception) {
-                if (context.isActive) {
-                    send(AiResult.Error("Request failed: ${e.message ?: "unknown error"}"))
-                }
-            } finally {
-                send(AiResult.Done)
+                if (!shouldTryFallback) break@outer
             }
+            send(AiResult.Done)
         }
     }
 
@@ -139,16 +176,26 @@ class GeminiEngine @Inject constructor(
         return userKey.takeIf { it.isNotBlank() } ?: BuildConfig.GEMINI_API_KEY
     }
 
-    private fun buildRequestBody(prompt: String, maxTokens: Int): String {
+    private fun buildRequestBody(
+        prompt: String,
+        maxTokens: Int,
+        images: List<AiImage>
+    ): String {
+        val parts = org.json.JSONArray().put(JSONObject().put("text", prompt))
+        for (image in images) {
+            parts.put(
+                JSONObject().put(
+                    "inline_data",
+                    JSONObject()
+                        .put("mime_type", image.mimeType)
+                        .put("data", image.base64)
+                )
+            )
+        }
         return JSONObject()
             .put(
                 "contents", org.json.JSONArray()
-                    .put(
-                        JSONObject().put(
-                            "parts", org.json.JSONArray()
-                                .put(JSONObject().put("text", prompt))
-                        )
-                    )
+                    .put(JSONObject().put("parts", parts))
             )
             .put(
                 "generationConfig", JSONObject()
@@ -170,6 +217,12 @@ class GeminiEngine @Inject constructor(
         }
         return sb.toString()
     }
+
+    private fun readFinishReason(json: String): String? = runCatching {
+        val candidates = JSONObject(json).optJSONArray("candidates") ?: return null
+        if (candidates.length() == 0) return null
+        candidates.getJSONObject(0).optString("finishReason", "").ifEmpty { null }
+    }.getOrNull()
 
     private fun extractStreamText(json: String): String? {
         val obj = JSONObject(json)
@@ -197,7 +250,8 @@ class GeminiEngine @Inject constructor(
             400 -> "Invalid request. ${message.orEmpty()}".trim()
             401, 403 -> "Invalid Gemini API key. Check your key in Settings."
             404 -> "AI model not found. Please update the app."
-            429 -> "Rate limit reached. Try again shortly."
+            429 -> "Daily free quota used up (resets at midnight Pacific Time). " +
+                "Try the Lite model, wait for reset, or upgrade your plan at aistudio.google.com."
             else -> message ?: "Request failed (HTTP $code). Check your connection."
         }
     }
@@ -206,6 +260,11 @@ class GeminiEngine @Inject constructor(
 
     companion object {
         private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-        private const val MODEL = "gemini-2.5-flash"
+        private const val MODEL = "gemini-3.6-flash"
+        private const val FALLBACK_MODEL = "gemini-3.1-flash-lite"
+        private const val LAST_RESORT_MODEL = "gemini-3.5-flash-lite"
+        private val MODEL_CHAIN = listOf(MODEL, FALLBACK_MODEL, LAST_RESORT_MODEL)
+        private const val NO_KEY_MESSAGE =
+            "No Gemini API key configured. Add one in Settings."
     }
 }

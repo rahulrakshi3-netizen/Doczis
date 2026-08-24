@@ -10,9 +10,18 @@ class PromptBuilderImpl @Inject constructor() : PromptBuilder {
         return "You are Doczis AI, a helpful document assistant. You answer questions about documents, summarize content, and help users understand their PDFs and documents. Be concise and accurate. If you don't know something, say so."
     }
 
-    override fun buildQuestionPrompt(query: String, context: String, conversationHistory: List<Pair<String, String>>): String {
+    override fun buildQuestionPrompt(
+        query: String,
+        context: String,
+        conversationHistory: List<Pair<String, String>>,
+        hasImages: Boolean
+    ): String {
         val sb = StringBuilder()
         sb.append("System: ${buildSystemPrompt()}\n\n")
+
+        if (hasImages) {
+            sb.append(IMAGE_NOTE)
+        }
 
         for ((userMsg, assistantMsg) in conversationHistory.takeLast(6)) {
             sb.append("User: $userMsg\n")
@@ -28,25 +37,32 @@ class PromptBuilderImpl @Inject constructor() : PromptBuilder {
         return sb.toString()
     }
 
-    override fun buildSummarizePrompt(documentText: String): String {
+    override fun buildSummarizePrompt(documentText: String, hasImages: Boolean): String {
+        val note = if (hasImages) IMAGE_NOTE else ""
         return """
             System: ${buildSystemPrompt()}
 
-            User: Please summarize the following document concisely, highlighting the main points:
+            ${note}User: Please summarize the following document concisely, highlighting the main points:
 
             $documentText
             Assistant:
         """.trimIndent()
     }
 
-    override fun buildAnalyzePrompt(documentText: String): String {
+    override fun buildAnalyzePrompt(documentText: String, hasImages: Boolean): String {
+        val note = if (hasImages) IMAGE_NOTE else ""
         return """
             System: ${buildSystemPrompt()}
 
-            User: Please analyze the following document. Identify the key topics, entities, and main arguments:
+            ${note}User: Please analyze the following document. Identify the key topics, entities, and main arguments:
 
             $documentText
             Assistant:
         """.trimIndent()
+    }
+
+    private companion object {
+        const val IMAGE_NOTE =
+            "(Images of some document pages are also attached. Use what is visible in them — including scanned text, charts, diagrams and shapes — together with any extracted text.)\n\n"
     }
 }

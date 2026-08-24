@@ -84,7 +84,6 @@ class HomeFragment : Fragment() {
         setupGreeting()
         setupStats()
         setupRecentFiles()
-        setupAiBanner()
         setupQuickActions()
     }
 
@@ -140,12 +139,6 @@ class HomeFragment : Fragment() {
                 binding.recentFilesRecyclerView.isVisible = files.isNotEmpty()
                 adapter.submitList(files.take(5))
             }
-        }
-    }
-
-    private fun setupAiBanner() {
-        binding.askNowButton.setOnClickListener {
-            findNavController().navigate(R.id.aiAssistantFragment)
         }
     }
 

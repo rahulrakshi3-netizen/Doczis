@@ -1,35 +1,120 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="6dp"
     android:orientation="vertical"
     android:paddingHorizontal="4dp">
+
+    <LinearLayout
+        android:id="@+id/aiRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="2dp"
+        android:gravity="top"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:id="@+id/aiAvatar"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@drawable/bg_ai_avatar">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_gravity="center"
+                android:contentDescription="Doczis AI"
+                android:src="@drawable/ic_ai_sparkle"
+                app:tint="@color/brand_green_dark" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/aiMessageText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_bubble_ai"
+            android:maxWidth="290dp"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="10dp"
+            android:textColor="@color/text_primary"
+            android:textIsSelectable="true"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/aiTime"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="start"
+        android:layout_marginStart="44dp"
+        android:layout_marginBottom="10dp"
+        android:textColor="@color/text_tertiary"
+        android:textSize="11sp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/userMessageText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="end"
-        android:background="@drawable/bg_chat_bubble"
-        android:backgroundTint="@color/brand_green"
-        android:maxWidth="280dp"
-        android:padding="10dp"
-        android:textColor="@color/bg_base"
+        android:background="@drawable/bg_bubble_user"
+        android:maxWidth="290dp"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="10dp"
+        android:textColor="@color/on_primary"
         android:textSize="14sp"
         android:visibility="gone" />
 
     <TextView
-        android:id="@+id/aiMessageText"
+        android:id="@+id/userTime"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="start"
-        android:background="@drawable/bg_chat_bubble"
-        android:backgroundTint="@color/surface_card"
-        android:maxWidth="280dp"
-        android:padding="10dp"
-        android:textColor="@color/text_primary"
-        android:textSize="14sp"
+        android:layout_gravity="end"
+        android:layout_marginEnd="4dp"
+        android:layout_marginBottom="10dp"
+        android:textColor="@color/text_tertiary"
+        android:textSize="11sp"
         android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/typingRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:gravity="top"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@drawable/bg_ai_avatar">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_gravity="center"
+                android:contentDescription="Doczis AI"
+                android:src="@drawable/ic_ai_sparkle"
+                app:tint="@color/brand_green_dark" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/thinkingText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_bubble_ai"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="12dp"
+            android:text="Doczis AI is thinking…"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp"
+            android:textStyle="italic" />
+    </LinearLayout>
 
 </LinearLayout>

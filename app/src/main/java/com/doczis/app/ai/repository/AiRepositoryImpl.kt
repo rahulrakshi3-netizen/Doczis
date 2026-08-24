@@ -3,6 +3,7 @@ package com.doczis.app.ai.repository
 import com.doczis.app.ai.inference.LLMEngine
 import com.doczis.app.ai.memory.ConversationMemory
 import com.doczis.app.ai.memory.ConversationTurn
+import com.doczis.app.ai.model.AiImage
 import com.doczis.app.ai.model.AiModelState
 import com.doczis.app.ai.model.AiResult
 import com.doczis.app.ai.prompt.PromptBuilder
@@ -28,7 +29,11 @@ class AiRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun askQuestion(question: String, documentText: String?): Flow<AiResult> = channelFlow {
+    override suspend fun askQuestion(
+        question: String,
+        documentText: String?,
+        images: List<AiImage>
+    ): Flow<AiResult> = channelFlow {
         if (modelState !is AiModelState.Ready) {
             send(AiResult.Error("AI not ready. Add your Gemini API key in Settings."))
             return@channelFlow
@@ -37,10 +42,12 @@ class AiRepositoryImpl @Inject constructor(
         try {
             val context = documentText?.take(MAX_DOCUMENT_CHARS) ?: ""
             val history = conversationMemory.getRecentContext()
-            val prompt = promptBuilder.buildQuestionPrompt(question, context, history)
+            val prompt = promptBuilder.buildQuestionPrompt(
+                question, context, history, images.isNotEmpty()
+            )
 
             val fullResponse = StringBuilder()
-            llmEngine.generateStreaming(prompt).collect { result ->
+            llmEngine.generateStreaming(prompt, images = images).collect { result ->
                 when (result) {
                     is AiResult.StreamingToken -> fullResponse.append(result.token)
                     is AiResult.TextResponse -> fullResponse.append(result.text)
@@ -63,15 +70,20 @@ class AiRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun summarizeDocument(documentText: String): Flow<AiResult> = channelFlow {
+    override suspend fun summarizeDocument(
+        documentText: String,
+        images: List<AiImage>
+    ): Flow<AiResult> = channelFlow {
         if (modelState !is AiModelState.Ready) {
             send(AiResult.Error("AI not ready. Add your Gemini API key in Settings."))
             return@channelFlow
         }
 
         try {
-            val prompt = promptBuilder.buildSummarizePrompt(documentText.take(MAX_DOCUMENT_CHARS))
-            llmEngine.generateStreaming(prompt).collect { result ->
+            val prompt = promptBuilder.buildSummarizePrompt(
+                documentText.take(MAX_DOCUMENT_CHARS), images.isNotEmpty()
+            )
+            llmEngine.generateStreaming(prompt, images = images).collect { result ->
                 send(result)
             }
         } catch (e: Exception) {
@@ -79,15 +91,20 @@ class AiRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun analyzeDocument(documentText: String): Flow<AiResult> = channelFlow {
+    override suspend fun analyzeDocument(
+        documentText: String,
+        images: List<AiImage>
+    ): Flow<AiResult> = channelFlow {
         if (modelState !is AiModelState.Ready) {
             send(AiResult.Error("AI not ready. Add your Gemini API key in Settings."))
             return@channelFlow
         }
 
         try {
-            val prompt = promptBuilder.buildAnalyzePrompt(documentText.take(MAX_DOCUMENT_CHARS))
-            llmEngine.generateStreaming(prompt).collect { result ->
+            val prompt = promptBuilder.buildAnalyzePrompt(
+                documentText.take(MAX_DOCUMENT_CHARS), images.isNotEmpty()
+            )
+            llmEngine.generateStreaming(prompt, images = images).collect { result ->
                 send(result)
             }
         } catch (e: Exception) {

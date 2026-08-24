@@ -1,8 +1,15 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.kapt)
     alias(libs.plugins.hilt.android)
+}
+
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
 }
 
 android {
@@ -19,7 +26,7 @@ android {
         buildConfigField(
             "String",
             "GEMINI_API_KEY",
-            "\"${project.findProperty("GEMINI_API_KEY") ?: ""}\""
+            "\"${localProperties.getProperty("GEMINI_API_KEY") ?: ""}\""
         )
     }
 
@@ -61,17 +68,11 @@ dependencies {
     implementation(libs.pdfbox.android)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
-    implementation(libs.gridlayout)
-    implementation(libs.viewpager2)
     implementation(libs.mlkit.text.recognition)
-    implementation(libs.mlkit.translate)
 
     implementation(libs.hilt.android)
-    implementation(libs.hilt.navigation.fragment)
-    implementation(libs.hilt.worker)
     kapt(libs.hilt.compiler)
     implementation(libs.okhttp)
-    implementation(libs.workmanager)
     implementation(libs.security.crypto)
 
     testImplementation(libs.junit)
