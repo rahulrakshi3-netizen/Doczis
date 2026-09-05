@@ -192,6 +192,8 @@ class MainActivity : AppCompatActivity() {
     private fun updateHeaderForPage(page: Int, isPager: Boolean) {
         if (!isPager) {
             binding.headerSubtitle.isVisible = false
+            binding.searchButton.isVisible = false
+            binding.settingsButton.isVisible = false
             return
         }
         binding.pageChip.text = when (page) {

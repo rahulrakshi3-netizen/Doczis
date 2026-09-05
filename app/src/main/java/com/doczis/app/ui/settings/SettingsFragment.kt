@@ -41,13 +41,6 @@ class SettingsFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         settingsManager = (requireActivity().application as DoczisApp).settingsManager
 
-        binding.darkModeSwitch.isChecked = settingsManager.isDarkMode
-        binding.darkModeSwitch.setOnCheckedChangeListener { _, isChecked ->
-            settingsManager.isDarkMode = isChecked
-            requireActivity().recreate()
-            requireActivity().overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
-        }
-
         updateNotificationSwitch()
         binding.notificationSwitch.setOnCheckedChangeListener { _, isChecked ->
             if (isChecked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

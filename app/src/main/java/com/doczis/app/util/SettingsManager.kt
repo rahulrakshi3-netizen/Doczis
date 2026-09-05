@@ -2,7 +2,6 @@ package com.doczis.app.util
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
@@ -23,16 +22,6 @@ class SettingsManager(context: Context) {
         )
     }
 
-    var isDarkMode: Boolean
-        get() = prefs.getBoolean(KEY_DARK_MODE, true)
-        set(value) {
-            prefs.edit().putBoolean(KEY_DARK_MODE, value).apply()
-            AppCompatDelegate.setDefaultNightMode(
-                if (value) AppCompatDelegate.MODE_NIGHT_YES
-                else AppCompatDelegate.MODE_NIGHT_NO
-            )
-        }
-
     var isNotificationsEnabled: Boolean
         get() = prefs.getBoolean(KEY_NOTIFICATIONS, true)
         set(value) = prefs.edit().putBoolean(KEY_NOTIFICATIONS, value).apply()
@@ -42,7 +31,6 @@ class SettingsManager(context: Context) {
         set(value) = securePrefs.edit().putString(KEY_GEMINI_API_KEY, value.trim()).apply()
 
     companion object {
-        private const val KEY_DARK_MODE = "dark_mode"
         private const val KEY_NOTIFICATIONS = "notifications"
         private const val KEY_GEMINI_API_KEY = "gemini_api_key"
     }
