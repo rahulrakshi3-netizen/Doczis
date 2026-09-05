@@ -515,7 +515,13 @@ class PdfViewerActivity : AppCompatActivity() {
         val intent = Intent(this, com.doczis.app.MainActivity::class.java).apply {
             putExtra("open_ai_assistant", true)
             currentFile?.let { file ->
-                putExtra("document_uri", Uri.fromFile(file).toString())
+                val uri = FileProvider.getUriForFile(
+                    this@PdfViewerActivity,
+                    "${packageName}.fileprovider",
+                    file
+                )
+                putExtra("document_uri", uri.toString())
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }

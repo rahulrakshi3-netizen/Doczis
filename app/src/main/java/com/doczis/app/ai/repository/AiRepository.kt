@@ -10,17 +10,23 @@ interface AiRepository {
     suspend fun askQuestion(
         question: String,
         documentText: String? = null,
-        images: List<AiImage> = emptyList()
+        images: List<AiImage> = emptyList(),
+        temperature: Float = 0.7f,
+        modelOverride: String? = null
     ): Flow<AiResult>
 
     suspend fun summarizeDocument(
         documentText: String,
-        images: List<AiImage> = emptyList()
+        images: List<AiImage> = emptyList(),
+        temperature: Float = 0.7f,
+        modelOverride: String? = null
     ): Flow<AiResult>
 
     suspend fun analyzeDocument(
         documentText: String,
-        images: List<AiImage> = emptyList()
+        images: List<AiImage> = emptyList(),
+        temperature: Float = 0.7f,
+        modelOverride: String? = null
     ): Flow<AiResult>
 
     suspend fun clearConversation()

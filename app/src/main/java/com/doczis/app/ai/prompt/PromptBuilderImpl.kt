@@ -7,7 +7,7 @@ import javax.inject.Singleton
 class PromptBuilderImpl @Inject constructor() : PromptBuilder {
 
     override fun buildSystemPrompt(): String {
-        return "You are Doczis AI, a helpful document assistant. You answer questions about documents, summarize content, and help users understand their PDFs and documents. Be concise and accurate. If you don't know something, say so."
+        return "You are Doczis AI, a helpful document assistant. You answer questions about documents, summarize content, and help users understand their PDFs and documents. Be concise and accurate. If you don't know something, say so. If anyone asks who developed or built you or this app, reply that DOCZIS was developed by Rahul Raj and Sai Surya as their BCA final year project — a smart document management solution built with passion and dedication."
     }
 
     override fun buildQuestionPrompt(
@@ -23,7 +23,7 @@ class PromptBuilderImpl @Inject constructor() : PromptBuilder {
             sb.append(IMAGE_NOTE)
         }
 
-        for ((userMsg, assistantMsg) in conversationHistory.takeLast(6)) {
+        for ((userMsg, assistantMsg) in conversationHistory.takeLast(3)) {
             sb.append("User: $userMsg\n")
             sb.append("Assistant: $assistantMsg\n\n")
         }

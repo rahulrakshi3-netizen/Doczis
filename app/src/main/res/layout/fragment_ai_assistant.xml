@@ -35,7 +35,7 @@
                 android:layout_height="20dp"
                 android:layout_gravity="center"
                 android:contentDescription="Doczis AI"
-                android:src="@drawable/ic_ai_sparkle"
+                android:src="@drawable/ic_robot"
                 app:tint="@color/brand_green_dark" />
         </FrameLayout>
 
@@ -134,6 +134,18 @@
                 android:text="Explain the visuals"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/chipAbout"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_suggestion_chip"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="7dp"
+                android:text="About DOCZIS"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
         </LinearLayout>
     </HorizontalScrollView>
 
@@ -144,48 +156,95 @@
         android:background="@color/surface_card"
         android:elevation="4dp"
         android:gravity="bottom"
-        android:orientation="horizontal"
+        android:orientation="vertical"
         android:paddingHorizontal="8dp"
-        android:paddingVertical="6dp">
+        android:paddingTop="4dp"
+        android:paddingBottom="6dp">
 
-        <ImageButton
-            android:id="@+id/attachButton"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Attach document"
-            android:src="@drawable/ic_add"
-            app:tint="@color/text_secondary" />
-
-        <EditText
-            android:id="@+id/inputField"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/bg_input_field"
-            android:hint="Ask Doczis AI anything…"
-            android:imeOptions="actionSend"
-            android:inputType="textCapSentences|textMultiLine"
-            android:maxLines="5"
-            android:minHeight="44dp"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="11dp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_tertiary"
-            android:textSize="14sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <ImageButton
-            android:id="@+id/sendButton"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:layout_marginEnd="2dp"
-            android:layout_marginBottom="1dp"
-            android:background="@drawable/bg_send_button"
-            android:contentDescription="Send"
-            android:src="@drawable/ic_send"
-            app:tint="@color/on_primary" />
+            <ImageButton
+                android:id="@+id/attachButton"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Attach document"
+                android:src="@drawable/ic_add"
+                app:tint="@color/text_secondary" />
 
+            <EditText
+                android:id="@+id/inputField"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_input_field"
+                android:hint="Ask Doczis AI anything…"
+                android:imeOptions="actionSend"
+                android:inputType="textCapSentences|textMultiLine"
+                android:maxLines="5"
+                android:minHeight="44dp"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="11dp"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_tertiary"
+                android:textSize="14sp" />
+
+            <ImageButton
+                android:id="@+id/sendButton"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="2dp"
+                android:layout_marginBottom="1dp"
+                android:background="@drawable/bg_send_button"
+                android:contentDescription="Send"
+                android:src="@drawable/ic_send"
+                app:tint="@color/on_primary" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/modelPickerChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_model_chip"
+                android:drawableEnd="@drawable/ic_chevron_down"
+                android:drawablePadding="4dp"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="5dp"
+                android:text="Gemini 3.6 Flash"
+                android:textColor="@color/model_chip_text"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/effortChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_reasoning_bar"
+                android:drawableStart="@drawable/ic_brain"
+                android:drawablePadding="4dp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="4dp"
+                android:text="Medium"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
     </LinearLayout>
 
 </LinearLayout>

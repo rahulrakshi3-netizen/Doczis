@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.doczis.app.R
 import com.doczis.app.ai.model.AiImage
+import com.doczis.app.ai.model.AiModel
 import com.doczis.app.ai.model.AiResult
 import com.doczis.app.databinding.FragmentAiAssistantBinding
 import com.doczis.app.util.DocumentProcessor
@@ -42,6 +43,9 @@ class AiAssistantFragment : Fragment() {
     private var pageImages: List<AiImage> = emptyList()
     private var isProcessing = false
     private var currentDocumentUri: Uri? = null
+
+    private var selectedModelId: String = "gemini-3.6-flash"
+    private var reasoningEffort: Int = 50
 
     @Inject lateinit var processor: DocumentProcessor
     @Inject lateinit var visionProcessor: PdfVisionProcessor
@@ -105,11 +109,49 @@ class AiAssistantFragment : Fragment() {
         binding.chipExplain.setOnClickListener {
             quickPrompt("Explain any charts, diagrams, tables or visuals present in this document.")
         }
+        binding.chipAbout.setOnClickListener {
+            chatAdapter.addAiMessage(
+                "DOCZIS was developed by **Rahul Raj** and **Sai Surya** as their **BCA Final Year Project** — a smart document management solution built with passion and dedication. 🎓"
+            )
+            scrollToBottom()
+        }
+
+        binding.modelPickerChip.setOnClickListener { showModelPicker() }
+        binding.effortChip.setOnClickListener { showModelPicker() }
 
         val docUriArg = arguments?.getString("document_uri")
         if (docUriArg != null) {
             loadDocument(Uri.parse(docUriArg))
         }
+    }
+
+    private fun showModelPicker() {
+        val sheet = ModelPickerBottomSheet()
+        sheet.setSelection(selectedModelId, reasoningEffort)
+        sheet.setCallbacks(
+            onModelSelected = { model ->
+                selectedModelId = model.id
+                binding.modelPickerChip.text = model.name
+            },
+            onEffortChanged = { effort ->
+                reasoningEffort = effort
+                updateEffortChip(effort)
+            }
+        )
+        sheet.show(parentFragmentManager, ModelPickerBottomSheet.TAG)
+    }
+
+    private fun updateEffortChip(effort: Int) {
+        val label = when {
+            effort <= 33 -> "Precise"
+            effort <= 66 -> "Balanced"
+            else -> "Creative"
+        }
+        binding.effortChip.text = label
+    }
+
+    private fun effortToTemperature(effort: Int): Float {
+        return 0.1f + (effort / 100f) * 0.9f
     }
 
     private fun showGreeting() {
@@ -225,8 +267,12 @@ class AiAssistantFragment : Fragment() {
 
         isProcessing = true
         val aiReady = viewModel.isAiReady()
+        val temperature = effortToTemperature(reasoningEffort)
+        val modelId = selectedModelId
+
         if (aiReady) {
-            setStatus("Doczis AI is generating…", R.color.text_secondary)
+            val modelName = AiModel.AVAILABLE_MODELS.find { it.id == modelId }?.name ?: modelId
+            setStatus("Generating · $modelName", R.color.text_secondary)
             chatAdapter.showTyping()
             scrollToBottom()
         } else {
@@ -236,7 +282,9 @@ class AiAssistantFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             if (aiReady) {
                 var fullResponse = StringBuilder()
-                viewModel.askQuestion(question, documentText, pageImages).collectLatest { result ->
+                viewModel.askQuestion(
+                    question, documentText, pageImages, temperature, modelId
+                ).collectLatest { result ->
                     when (result) {
                         is AiResult.StreamingToken -> {
                             fullResponse.append(result.token)

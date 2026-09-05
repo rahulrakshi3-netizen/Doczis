@@ -40,7 +40,7 @@ class DocumentsFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        viewModel = ViewModelProvider(requireActivity())[HomeViewModel::class.java]
+        viewModel = ViewModelProvider(findNavController().getBackStackEntry(R.id.mainPagerFragment))[HomeViewModel::class.java]
 
         adapter = DocumentFileAdapter(
             onItemClick = { file -> launchViewer(file) },
@@ -103,8 +103,8 @@ class DocumentsFragment : Fragment() {
         val strokePx = (1 * resources.displayMetrics.density).toInt()
         chips.forEach { chip ->
             if (chip.isChecked) {
-                chip.setChipBackgroundColorResource(R.color.brand_green)
-                chip.setTextColor(resources.getColor(R.color.on_primary, null))
+                chip.setChipBackgroundColorResource(R.color.chip_active_bg)
+                chip.setTextColor(resources.getColor(R.color.brand_green_dark, null))
                 chip.chipStrokeWidth = 0f
             } else {
                 chip.setChipBackgroundColorResource(R.color.surface_card)

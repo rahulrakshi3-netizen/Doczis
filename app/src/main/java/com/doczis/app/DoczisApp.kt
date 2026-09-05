@@ -19,6 +19,7 @@ class DoczisApp : Application() {
     override fun onCreate() {
         super.onCreate()
         settingsManager = SettingsManager(this)
+        // SettingsManager is the single source of truth for the persisted theme.
         settingsManager.isDarkMode = settingsManager.isDarkMode
         NotificationHelper.createChannel(this)
     }

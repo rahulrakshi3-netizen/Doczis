@@ -24,7 +24,7 @@ class SettingsManager(context: Context) {
     }
 
     var isDarkMode: Boolean
-        get() = prefs.getBoolean(KEY_DARK_MODE, false)
+        get() = prefs.getBoolean(KEY_DARK_MODE, true)
         set(value) {
             prefs.edit().putBoolean(KEY_DARK_MODE, value).apply()
             AppCompatDelegate.setDefaultNightMode(

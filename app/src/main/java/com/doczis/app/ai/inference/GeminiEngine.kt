@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -25,9 +26,10 @@ class GeminiEngine @Inject constructor(
 ) : LLMEngine {
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(300, TimeUnit.SECONDS)
-        .writeTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .connectionPool(ConnectionPool(2, 5, TimeUnit.MINUTES))
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -39,7 +41,9 @@ class GeminiEngine @Inject constructor(
     override suspend fun generate(
         prompt: String,
         maxTokens: Int,
-        images: List<AiImage>
+        images: List<AiImage>,
+        temperature: Float,
+        modelOverride: String?
     ): Flow<AiResult> = channelFlow {
         val key = resolveApiKey()
         if (key.isBlank()) {
@@ -48,10 +52,11 @@ class GeminiEngine @Inject constructor(
             return@channelFlow
         }
 
-        val body = buildRequestBody(prompt, maxTokens, images)
+        val body = buildRequestBody(prompt, maxTokens, images, temperature)
+        val chain = buildModelChain(modelOverride)
 
         withContext(Dispatchers.IO) {
-            for ((index, model) in MODEL_CHAIN.withIndex()) {
+            for ((index, model) in chain.withIndex()) {
                 var shouldTryFallback = false
                 try {
                     val url = "$BASE_URL/models/$model:generateContent?key=$key"
@@ -63,7 +68,7 @@ class GeminiEngine @Inject constructor(
                     client.newCall(request).execute().use { response ->
                         val responseBody = response.body?.string().orEmpty()
                         when {
-                            response.code == 429 && index < MODEL_CHAIN.lastIndex ->
+                            response.code == 429 && index < chain.lastIndex ->
                                 shouldTryFallback = true
                             !response.isSuccessful ->
                                 send(AiResult.Error(mapHttpError(response.code, responseBody)))
@@ -83,7 +88,9 @@ class GeminiEngine @Inject constructor(
     override suspend fun generateStreaming(
         prompt: String,
         maxTokens: Int,
-        images: List<AiImage>
+        images: List<AiImage>,
+        temperature: Float,
+        modelOverride: String?
     ): Flow<AiResult> = channelFlow {
         val key = resolveApiKey()
         if (key.isBlank()) {
@@ -93,10 +100,11 @@ class GeminiEngine @Inject constructor(
         }
 
         val context = currentCoroutineContext()
-        val body = buildRequestBody(prompt, maxTokens, images)
+        val body = buildRequestBody(prompt, maxTokens, images, temperature)
+        val chain = buildModelChain(modelOverride)
 
         withContext(Dispatchers.IO) {
-            outer@ for ((index, model) in MODEL_CHAIN.withIndex()) {
+            outer@ for ((index, model) in chain.withIndex()) {
                 var shouldTryFallback = false
                 try {
                     val url = "$BASE_URL/models/$model:streamGenerateContent?alt=sse&key=$key"
@@ -106,7 +114,7 @@ class GeminiEngine @Inject constructor(
                         .build()
 
                     client.newCall(request).execute().use { response ->
-                        if (response.code == 429 && index < MODEL_CHAIN.lastIndex) {
+                        if (response.code == 429 && index < chain.lastIndex) {
                             shouldTryFallback = true
                             return@use
                         }
@@ -176,10 +184,19 @@ class GeminiEngine @Inject constructor(
         return userKey.takeIf { it.isNotBlank() } ?: BuildConfig.GEMINI_API_KEY
     }
 
+    private fun buildModelChain(modelOverride: String?): List<String> {
+        return if (modelOverride != null) {
+            listOf(modelOverride) + MODEL_CHAIN.filter { it != modelOverride }
+        } else {
+            MODEL_CHAIN
+        }
+    }
+
     private fun buildRequestBody(
         prompt: String,
         maxTokens: Int,
-        images: List<AiImage>
+        images: List<AiImage>,
+        temperature: Float
     ): String {
         val parts = org.json.JSONArray().put(JSONObject().put("text", prompt))
         for (image in images) {
@@ -200,7 +217,9 @@ class GeminiEngine @Inject constructor(
             .put(
                 "generationConfig", JSONObject()
                     .put("maxOutputTokens", maxTokens)
-                    .put("temperature", 0.7)
+                    .put("temperature", temperature.toDouble())
+                    .put("topP", 0.9)
+                    .put("topK", 32)
             )
             .toString()
     }

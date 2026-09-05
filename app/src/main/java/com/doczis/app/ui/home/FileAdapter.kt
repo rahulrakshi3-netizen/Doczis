@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupMenu
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
@@ -34,25 +35,35 @@ class FileAdapter(
 
         fun bind(file: FileEntity) {
             binding.fileName.text = file.fileName
-            binding.fileSize.text = formatSize(file.fileSize)
-            binding.toolType.text = formatToolType(file.toolType)
+            binding.metaText.text = "${formatSize(file.fileSize)} • ${formatToolType(file.toolType)} • ${relativeTime(file.createdAt)}"
 
             val name = file.fileName.lowercase()
+            val ctx = binding.root.context
             when {
                 name.endsWith(".pdf") -> {
                     binding.fileTypeIcon.setImageResource(R.drawable.ic_pdf_viewer)
+                    binding.fileTypeBadge.background = ContextCompat.getDrawable(ctx, R.drawable.bg_icon_badge_red)
+                    binding.fileTypeIcon.setColorFilter(ContextCompat.getColor(ctx, R.color.icon_red))
                 }
                 name.endsWith(".docx") -> {
                     binding.fileTypeIcon.setImageResource(R.drawable.ic_docx)
+                    binding.fileTypeBadge.background = ContextCompat.getDrawable(ctx, R.drawable.bg_icon_badge_blue)
+                    binding.fileTypeIcon.setColorFilter(ContextCompat.getColor(ctx, R.color.icon_blue))
                 }
                 name.endsWith(".pptx") -> {
                     binding.fileTypeIcon.setImageResource(R.drawable.ic_pptx)
+                    binding.fileTypeBadge.background = ContextCompat.getDrawable(ctx, R.drawable.bg_icon_badge_orange)
+                    binding.fileTypeIcon.setColorFilter(ContextCompat.getColor(ctx, R.color.icon_orange))
                 }
                 name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".webp") || name.endsWith(".gif") -> {
                     binding.fileTypeIcon.setImageResource(R.drawable.ic_image)
+                    binding.fileTypeBadge.background = ContextCompat.getDrawable(ctx, R.drawable.bg_icon_badge_purple)
+                    binding.fileTypeIcon.setColorFilter(ContextCompat.getColor(ctx, R.color.icon_purple))
                 }
                 else -> {
                     binding.fileTypeIcon.setImageResource(R.drawable.ic_pdf_viewer)
+                    binding.fileTypeBadge.background = ContextCompat.getDrawable(ctx, R.drawable.bg_icon_badge_green)
+                    binding.fileTypeIcon.setColorFilter(ContextCompat.getColor(ctx, R.color.brand_green))
                 }
             }
 
@@ -80,6 +91,17 @@ class FileAdapter(
             safeBytes < 1024 -> "$safeBytes B"
             safeBytes < 1024 * 1024 -> "${safeBytes / 1024} KB"
             else -> "%.1f MB".format(safeBytes / (1024.0 * 1024.0))
+        }
+    }
+
+    private fun relativeTime(ts: Long): String {
+        val diff = System.currentTimeMillis() - ts
+        return when {
+            diff < 60_000 -> "Just now"
+            diff < 3_600_000 -> "${diff / 60_000}m ago"
+            diff < 24 * 3_600_000 -> "${diff / 3_600_000}h ago"
+            diff < 48 * 3_600_000 -> "Yesterday"
+            else -> "${diff / (24 * 3_600_000)}d ago"
         }
     }
 

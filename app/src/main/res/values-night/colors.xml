@@ -1,38 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_base">#0F0F12</color>
-    <color name="surface_card">#1C1C21</color>
-    <color name="surface_card_alt">#25252B</color>
-    <color name="card_background">#1C1C21</color>
-    <color name="nav_bg">#0F0F12</color>
-    <color name="nav_border">#2C2C33</color>
-    <color name="divider">#2C2C33</color>
-    <color name="icon_circle_bg">#25252B</color>
-    <color name="progress_track">#33333A</color>
-    <color name="stat_card_bg">#1C1C21</color>
-    <color name="quick_action_bg">#1C1C21</color>
+    <color name="bg_base">#081018</color>
+    <color name="surface_card">#101A24</color>
+    <color name="surface_card_alt">#16212D</color>
+    <color name="card_background">#101A24</color>
+    <color name="nav_bg">#101A24</color>
+    <color name="nav_border">#22303D</color>
+    <color name="divider">#22303D</color>
+    <color name="icon_circle_bg">#16212D</color>
+    <color name="progress_track">#22303D</color>
+    <color name="stat_card_bg">#101A24</color>
+    <color name="quick_action_bg">#101A24</color>
 
-    <color name="text_primary">#E4E4E7</color>
-    <color name="text_secondary">#A1A1AA</color>
-    <color name="text_tertiary">#71717A</color>
+    <color name="text_primary">#F4F7F9</color>
+    <color name="text_secondary">#98A4B3</color>
+    <color name="text_tertiary">#6F7C8A</color>
 
-    <color name="brand_green">#4ADE80</color>
-    <color name="brand_green_dark">#22C55E</color>
-    <color name="brand_green_glow">#22C55E</color>
-    <color name="primary">#4ADE80</color>
-    <color name="primary_variant">#22C55E</color>
-    <color name="primary_dark">#16A34A</color>
+    <color name="brand_green">#18A987</color>
+    <color name="brand_green_dark">#37C9A5</color>
+    <color name="brand_green_glow">#21404B</color>
+    <color name="primary">#18A987</color>
+    <color name="primary_variant">#37C9A5</color>
+    <color name="primary_dark">#37C9A5</color>
     <color name="secondary">#A78BFA</color>
-    <color name="primary_container">#1A3A2A</color>
-    <color name="background">#0F0F12</color>
-    <color name="surface">#1C1C21</color>
-    <color name="surface_dark">#0F0F12</color>
-    <color name="surface_card_dark">#1C1C21</color>
-    <color name="on_primary">#0F0F12</color>
-    <color name="on_secondary">#0F0F12</color>
-    <color name="on_background">#E4E4E7</color>
-    <color name="on_surface">#E4E4E7</color>
-    <color name="icon_tint">#A1A1AA</color>
+    <color name="primary_container">#102B2A</color>
+    <color name="background">#081018</color>
+    <color name="surface">#101A24</color>
+    <color name="surface_dark">#081018</color>
+    <color name="surface_card_dark">#101A24</color>
+    <color name="on_primary">#081018</color>
+    <color name="on_secondary">#081018</color>
+    <color name="on_background">#F4F7F9</color>
+    <color name="on_surface">#F4F7F9</color>
+    <color name="icon_tint">#98A4B3</color>
 
     <color name="icon_purple">#A78BFA</color>
     <color name="icon_orange">#FBBF24</color>
@@ -41,31 +41,66 @@
     <color name="icon_red">#F87171</color>
     <color name="star_yellow">#FBBF24</color>
     <color name="notification_red">#F87171</color>
-    <color name="success_green">#4ADE80</color>
+    <color name="success_green">#18A987</color>
     <color name="error_red">#F87171</color>
     <color name="warning_orange">#FBBF24</color>
 
-    <color name="glow_green">#1A4ADE80</color>
-    <color name="glow_green_border">#334ADE80</color>
+    <color name="glow_green">#1A18A987</color>
+    <color name="glow_green_border">#3318A987</color>
     <color name="glow_purple">#1AA78BFA</color>
     <color name="glow_orange">#1AFBBF24</color>
 
-    <color name="greeting_bg_start">#1A3A2A</color>
-    <color name="greeting_bg_end">#1C2A3A</color>
-    <color name="ai_banner_start">#2A2040</color>
-    <color name="ai_banner_end">#1A3A2A</color>
-    <color name="fab_start">#4ADE80</color>
-    <color name="fab_end">#22C55E</color>
-    <color name="fab_glow">#334ADE80</color>
-    <color name="chip_active_bg">#4ADE80</color>
-    <color name="chip_inactive_bg">#25252B</color>
-    <color name="surface_variant">#1C1C21</color>
-    <color name="ic_launcher_background">#4ADE80</color>
+    <color name="greeting_bg_start">#10322C</color>
+    <color name="greeting_bg_end">#0C222E</color>
+    <color name="ai_banner_start">#15242E</color>
+    <color name="ai_banner_end">#102B2A</color>
+    <color name="fab_start">#18A987</color>
+    <color name="fab_end">#0D8B72</color>
+    <color name="fab_glow">#2618A987</color>
+    <color name="chip_active_bg">#112E2A</color>
+    <color name="chip_inactive_bg">#16212D</color>
+    <color name="surface_variant">#101A24</color>
+    <color name="ic_launcher_background">#18A987</color>
 
     <color name="frost_white">#0DFFFFFF</color>
     <color name="frost_dark">#08000000</color>
     <color name="shimmer_highlight">#33FFFFFF</color>
     <color name="shimmer_base">#0DFFFFFF</color>
 
-    <color name="bg_viewer">#0A0A0D</color>
+    <color name="bg_viewer">#FFFFFF</color>
+
+    <color name="model_chip_bg">#16212D</color>
+    <color name="model_chip_border">#22303D</color>
+    <color name="model_chip_text">#98A4B3</color>
+    <color name="provider_google">#60A5FA</color>
+    <color name="effort_low_bg">#0F2F2A</color>
+    <color name="effort_med_bg">#3A2A0A</color>
+    <color name="effort_high_bg">#3A1212</color>
+    <color name="effort_low_text">#37C9A5</color>
+    <color name="effort_med_text">#FBBF24</color>
+    <color name="effort_high_text">#F87171</color>
+    <color name="slider_active">#18A987</color>
+    <color name="slider_inactive">#22303D</color>
+    <color name="model_detail_bg">#16212D</color>
+    <color name="capability_chip_bg">#16212D</color>
+    <color name="capability_chip_text">#98A4B3</color>
+    <color name="selected_ring">#18A987</color>
+    <color name="sheet_handle">#3A4653</color>
+    <color name="bottom_sheet_bg">#101A24</color>
+    <color name="model_card_bg">#101A24</color>
+
+    <color name="docx_color">#60A5FA</color>
+    <color name="pdf_color">#F87171</color>
+    <color name="img_color">#FBBF24</color>
+    <color name="txt_color">#2DD4BF</color>
+    <color name="xls_color">#4ADE80</color>
+
+    <color name="dashboard_gradient_start">#0B1522</color>
+    <color name="dashboard_gradient_end">#08101B</color>
+    <color name="activity_line_start">#303478F6</color>
+    <color name="activity_line_end">#5C96FF</color>
+    <color name="activity_point">#8BBFFF</color>
+    <color name="header_btn_bg">#131F2C</color>
+    <color name="header_btn_border">#22303D</color>
+    <color name="card_stroke">#0DFFFFFF</color>
 </resources>

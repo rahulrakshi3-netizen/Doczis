@@ -33,10 +33,12 @@ class AiAssistantViewModel @Inject constructor(
     suspend fun askQuestion(
         question: String,
         documentText: String,
-        images: List<AiImage> = emptyList()
+        images: List<AiImage> = emptyList(),
+        temperature: Float = 0.7f,
+        modelOverride: String? = null
     ): Flow<AiResult> {
         return if (aiRepository.isModelReady()) {
-            aiRepository.askQuestion(question, documentText, images)
+            aiRepository.askQuestion(question, documentText, images, temperature, modelOverride)
         } else {
             emptyFlow()
         }
@@ -44,10 +46,12 @@ class AiAssistantViewModel @Inject constructor(
 
     suspend fun summarize(
         documentText: String,
-        images: List<AiImage> = emptyList()
+        images: List<AiImage> = emptyList(),
+        temperature: Float = 0.7f,
+        modelOverride: String? = null
     ): Flow<AiResult> {
         return if (aiRepository.isModelReady()) {
-            aiRepository.summarizeDocument(documentText, images)
+            aiRepository.summarizeDocument(documentText, images, temperature, modelOverride)
         } else {
             emptyFlow()
         }
@@ -55,10 +59,12 @@ class AiAssistantViewModel @Inject constructor(
 
     suspend fun analyze(
         documentText: String,
-        images: List<AiImage> = emptyList()
+        images: List<AiImage> = emptyList(),
+        temperature: Float = 0.7f,
+        modelOverride: String? = null
     ): Flow<AiResult> {
         return if (aiRepository.isModelReady()) {
-            aiRepository.analyzeDocument(documentText, images)
+            aiRepository.analyzeDocument(documentText, images, temperature, modelOverride)
         } else {
             emptyFlow()
         }

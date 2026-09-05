@@ -114,7 +114,7 @@
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="AI Assistant"
             android:scaleType="center"
-            android:src="@drawable/ic_ai_sparkle"
+            android:src="@drawable/ic_robot"
             app:tint="@color/brand_green" />
 
     </LinearLayout>

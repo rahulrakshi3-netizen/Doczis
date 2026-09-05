@@ -180,7 +180,17 @@ class ConvertFragment : Fragment() {
                         bitmap.recycle()
                         val bytes = s.toByteArray()
 
-                        FileSaveManager.saveBytesToDownloads(requireContext(), bytes, imgName, mime, "Doczis/Convert")
+                        val savedUri = FileSaveManager.saveBytesToDownloads(requireContext(), bytes, imgName, mime, "Doczis/Convert").getOrNull()
+                        val savedPath = savedUri?.toString() ?: ""
+                        val app = requireActivity().application as com.doczis.app.DoczisApp
+                        app.fileRepository.insert(
+                            com.doczis.app.data.db.FileEntity(
+                                fileName = imgName,
+                                filePath = savedPath,
+                                fileSize = bytes.size.toLong(),
+                                toolType = "pdf_to_image"
+                            )
+                        )
                         savedCount++
 
                         withContext(Dispatchers.Main) {

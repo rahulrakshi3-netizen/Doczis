@@ -32,7 +32,9 @@ class AiRepositoryImpl @Inject constructor(
     override suspend fun askQuestion(
         question: String,
         documentText: String?,
-        images: List<AiImage>
+        images: List<AiImage>,
+        temperature: Float,
+        modelOverride: String?
     ): Flow<AiResult> = channelFlow {
         if (modelState !is AiModelState.Ready) {
             send(AiResult.Error("AI not ready. Add your Gemini API key in Settings."))
@@ -47,7 +49,12 @@ class AiRepositoryImpl @Inject constructor(
             )
 
             val fullResponse = StringBuilder()
-            llmEngine.generateStreaming(prompt, images = images).collect { result ->
+            llmEngine.generateStreaming(
+                prompt,
+                images = images,
+                temperature = temperature,
+                modelOverride = modelOverride
+            ).collect { result ->
                 when (result) {
                     is AiResult.StreamingToken -> fullResponse.append(result.token)
                     is AiResult.TextResponse -> fullResponse.append(result.text)
@@ -72,7 +79,9 @@ class AiRepositoryImpl @Inject constructor(
 
     override suspend fun summarizeDocument(
         documentText: String,
-        images: List<AiImage>
+        images: List<AiImage>,
+        temperature: Float,
+        modelOverride: String?
     ): Flow<AiResult> = channelFlow {
         if (modelState !is AiModelState.Ready) {
             send(AiResult.Error("AI not ready. Add your Gemini API key in Settings."))
@@ -83,7 +92,12 @@ class AiRepositoryImpl @Inject constructor(
             val prompt = promptBuilder.buildSummarizePrompt(
                 documentText.take(MAX_DOCUMENT_CHARS), images.isNotEmpty()
             )
-            llmEngine.generateStreaming(prompt, images = images).collect { result ->
+            llmEngine.generateStreaming(
+                prompt,
+                images = images,
+                temperature = temperature,
+                modelOverride = modelOverride
+            ).collect { result ->
                 send(result)
             }
         } catch (e: Exception) {
@@ -93,7 +107,9 @@ class AiRepositoryImpl @Inject constructor(
 
     override suspend fun analyzeDocument(
         documentText: String,
-        images: List<AiImage>
+        images: List<AiImage>,
+        temperature: Float,
+        modelOverride: String?
     ): Flow<AiResult> = channelFlow {
         if (modelState !is AiModelState.Ready) {
             send(AiResult.Error("AI not ready. Add your Gemini API key in Settings."))
@@ -104,7 +120,12 @@ class AiRepositoryImpl @Inject constructor(
             val prompt = promptBuilder.buildAnalyzePrompt(
                 documentText.take(MAX_DOCUMENT_CHARS), images.isNotEmpty()
             )
-            llmEngine.generateStreaming(prompt, images = images).collect { result ->
+            llmEngine.generateStreaming(
+                prompt,
+                images = images,
+                temperature = temperature,
+                modelOverride = modelOverride
+            ).collect { result ->
                 send(result)
             }
         } catch (e: Exception) {
@@ -121,6 +142,6 @@ class AiRepositoryImpl @Inject constructor(
     override fun isModelReady(): Boolean = modelState is AiModelState.Ready
 
     private companion object {
-        const val MAX_DOCUMENT_CHARS = 200_000
+        const val MAX_DOCUMENT_CHARS = 15_000
     }
 }

@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -42,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private var navBarBottomInset = 0
     private var imeBottomInset = 0
     private var statusBarTopInset = 0
+    private var currentPager = 0
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -78,41 +80,29 @@ class MainActivity : AppCompatActivity() {
 
         navController.addOnDestinationChangedListener { _, destination, _ ->
             binding.pageChip.text = destination.label
-            val isHome = destination.id == R.id.homeFragment
-            val isTool = destination.id == R.id.toolsFragment
-            val isSettings = destination.id == R.id.settingsFragment
-            binding.searchButton.isVisible = isHome
-            binding.settingsButton.isVisible = !isSettings && !isTool
-
-            if (!isHome && !isTool) {
-                showNormalHeader()
-            }
-
-            val showBottomBar = destination.id in listOf(
-                R.id.homeFragment, R.id.documentsFragment,
-                R.id.toolsFragment, R.id.settingsFragment
-            )
-            binding.bottomNavigation.isVisible = showBottomBar
-            binding.aiFloatingButton.isVisible = showBottomBar
+            val isPager = destination.id == R.id.mainPagerFragment
             val isAi = destination.id == R.id.aiAssistantFragment
+
+            if (!isPager) showNormalHeader()
+
+            binding.bottomNavigation.isVisible = isPager
+            binding.aiFloatingButton.isVisible = isPager && currentPager != 3
             binding.appHeader.isVisible = !isAi
             binding.navHostFragment.updatePadding(top = if (isAi) statusBarTopInset else 0)
             applyBottomInsets()
-            setFabVisible(showBottomBar && !isAi)
+            setFabVisible(isPager && !isAi)
+            updateHeaderForPage(currentPager, isPager)
 
-            when (destination.id) {
-                R.id.homeFragment -> binding.bottomNavigation.menu.findItem(R.id.homeFragment).isChecked = true
-                R.id.documentsFragment -> binding.bottomNavigation.menu.findItem(R.id.documentsFragment).isChecked = true
-                R.id.toolsFragment -> binding.bottomNavigation.menu.findItem(R.id.toolsFragment).isChecked = true
-                R.id.settingsFragment -> binding.bottomNavigation.menu.findItem(R.id.settingsFragment).isChecked = true
+            if (isPager) {
+                binding.bottomNavigation.menu.findItem(pageToTab(currentPager)).isChecked = true
             }
         }
 
         binding.settingsButton.setOnClickListener {
-            val options = NavOptions.Builder()
-                .setPopUpTo(R.id.homeFragment, false)
-                .build()
-            navController.navigate(R.id.settingsFragment, null, options)
+            getPager()?.let { pager ->
+                popToPager()
+                pager.setPage(3)
+            }
         }
 
         binding.centerFab.setOnClickListener {
@@ -127,30 +117,19 @@ class MainActivity : AppCompatActivity() {
             ))
         }
 
-        binding.aiFloatingButton.setOnClickListener {
-            val options = NavOptions.Builder()
-                .setPopUpTo(R.id.homeFragment, false)
-                .build()
-            navController.navigate(R.id.aiAssistantFragment, null, options)
-        }
         setupDraggableAiButton()
 
         binding.bottomNavigation.setOnItemSelectedListener { item ->
-            navController.popBackStack(R.id.homeFragment, false)
-            when (item.itemId) {
-                R.id.homeFragment -> {
-                    navController.navigate(R.id.homeFragment)
-                }
-                R.id.documentsFragment -> {
-                    navController.navigate(R.id.documentsFragment)
-                }
-                R.id.toolsFragment -> {
-                    navController.navigate(R.id.toolsFragment)
-                }
-                R.id.settingsFragment -> {
-                    navController.navigate(R.id.settingsFragment)
-                }
+            val page = when (item.itemId) {
+                R.id.homeFragment -> 0
+                R.id.documentsFragment -> 1
+                R.id.toolsFragment -> 2
+                R.id.settingsFragment -> 3
+                else -> -1
             }
+            if (page < 0) return@setOnItemSelectedListener false
+            popToPager()
+            getPager()?.setPage(page)
             true
         }
 
@@ -179,6 +158,87 @@ class MainActivity : AppCompatActivity() {
         UpdateChecker.check(this, this)
 
         handleIntent(intent)
+
+        maybeShowTutorial()
+        setupPagerSync()
+    }
+
+    private fun setupPagerSync() {
+        binding.mainRoot.postDelayed({
+            val pager = getPager() ?: return@postDelayed
+            pager.registerPageChange { position ->
+                currentPager = position
+                updateHeaderForPage(position, true)
+                binding.bottomNavigation.menu.findItem(pageToTab(position)).isChecked = true
+            }
+        }, 100)
+    }
+
+    private fun getPager(): com.doczis.app.ui.main.MainPagerFragment? {
+        val navHost = supportFragmentManager
+            .findFragmentById(R.id.nav_host_fragment) as? NavHostFragment ?: return null
+        return navHost.childFragmentManager.fragments.firstOrNull {
+            it is com.doczis.app.ui.main.MainPagerFragment
+        } as? com.doczis.app.ui.main.MainPagerFragment
+    }
+
+    private fun pageToTab(page: Int): Int = when (page) {
+        1 -> R.id.documentsFragment
+        2 -> R.id.toolsFragment
+        3 -> R.id.settingsFragment
+        else -> R.id.homeFragment
+    }
+
+    private fun updateHeaderForPage(page: Int, isPager: Boolean) {
+        if (!isPager) {
+            binding.headerSubtitle.isVisible = false
+            return
+        }
+        binding.pageChip.text = when (page) {
+            1 -> "Documents"
+            2 -> "Tools"
+            3 -> "Settings"
+            else -> "DOCZIS"
+        }
+        binding.headerSubtitle.isVisible = page == 0
+        binding.searchButton.isVisible = page == 0
+        binding.settingsButton.isVisible = page != 3
+        binding.aiFloatingButton.isVisible = page != 3
+    }
+
+    private fun popToPager() {
+        val navController = (supportFragmentManager
+            .findFragmentById(R.id.nav_host_fragment) as? NavHostFragment)?.navController ?: return
+        if (navController.currentDestination?.id != R.id.mainPagerFragment) {
+            navController.popBackStack(R.id.mainPagerFragment, false)
+        }
+    }
+
+    fun openPage(page: Int) {
+        popToPager()
+        getPager()?.setPage(page)
+    }
+
+    fun updateHomeHeaderSubtitle(text: String) {
+        binding.headerSubtitle.text = text
+    }
+
+    private fun maybeShowTutorial() {
+        // Onboarding is disabled to keep the app fully usable.
+    }
+
+    companion object {
+        /**
+         * Shows the single AI-chat onboarding step (spotlight on the model + effort
+         * chips) the first time the chat screen opens. Called from AiAssistantFragment.
+         */
+        fun showAiChatModelTutorial(
+            activity: MainActivity,
+            modelChip: View,
+            effortChip: View
+        ) {
+            // Onboarding is disabled to keep the app fully usable.
+        }
     }
 
     private fun setupEdgeToEdge() {
@@ -221,13 +281,23 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIntent(intent: android.content.Intent?) {
         if (intent?.getBooleanExtra("open_ai_assistant", false) == true) {
+            intent.removeExtra("open_ai_assistant")
             val navHostFragment = supportFragmentManager
                 .findFragmentById(R.id.nav_host_fragment) as NavHostFragment
             val navController = navHostFragment.navController
+            val currentDest = navController.currentDestination?.id
             val bundle = Bundle().apply {
                 intent.getStringExtra("document_uri")?.let { putString("document_uri", it) }
             }
-            navController.navigate(R.id.aiAssistantFragment, bundle)
+            val options = NavOptions.Builder()
+                .setPopUpTo(R.id.homeFragment, false)
+                .build()
+            if (currentDest == R.id.aiAssistantFragment) {
+                navController.popBackStack()
+                navController.navigate(R.id.aiAssistantFragment, bundle, options)
+            } else {
+                navController.navigate(R.id.aiAssistantFragment, bundle, options)
+            }
         }
     }
 
@@ -264,55 +334,56 @@ class MainActivity : AppCompatActivity() {
         val navHostFragment = supportFragmentManager
             .findFragmentById(R.id.nav_host_fragment) as? NavHostFragment ?: return null
         val navController = navHostFragment.navController
-        val backStackEntry = navController.getBackStackEntry(R.id.homeFragment)
+        val backStackEntry = navController.getBackStackEntry(R.id.mainPagerFragment)
         return ViewModelProvider(backStackEntry)[HomeViewModel::class.java]
     }
 
     private fun setupDraggableAiButton() {
         val btn = binding.aiFloatingButton
         val prefs = getSharedPreferences("doczis_ui", MODE_PRIVATE)
-        var dRawX = 0f
-        var dRawY = 0f
-        var startTx = 0f
-        var startTy = 0f
+        var downY = 0f
+        var startTransY = 0f
         var dragging = false
-        val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
-        btn.post {
-            if (prefs.contains("ai_fab_tx")) {
-                btn.translationX = prefs.getFloat("ai_fab_tx", 0f)
-                btn.translationY = prefs.getFloat("ai_fab_ty", 0f)
-            }
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+
+        btn.setOnClickListener {
+            val navHost = supportFragmentManager
+                .findFragmentById(R.id.nav_host_fragment) as? NavHostFragment ?: return@setOnClickListener
+            val options = NavOptions.Builder()
+                .setPopUpTo(R.id.homeFragment, false)
+                .build()
+            navHost.navController.navigate(R.id.aiAssistantFragment, null, options)
         }
+
+        val parent = btn.parent as? android.view.ViewGroup ?: return
+        parent.post {
+            val maxUp = maxOf(parent.height - btn.top - 260f, 0f)
+            val savedY = prefs.getFloat("ai_fab_y", 0f)
+            btn.translationY = savedY.coerceIn(-maxUp, 0f)
+        }
+
         btn.setOnTouchListener { v, ev ->
             when (ev.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
-                    dRawX = ev.rawX
-                    dRawY = ev.rawY
-                    startTx = v.translationX
-                    startTy = v.translationY
+                    downY = ev.rawY
+                    startTransY = v.translationY
                     dragging = false
+                    v.animate().scaleX(1.12f).scaleY(1.12f).setDuration(100).start()
                     true
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
-                    if (!dragging && (kotlin.math.abs(ev.rawX - dRawX) > slop ||
-                                kotlin.math.abs(ev.rawY - dRawY) > slop)
-                    ) {
-                        dragging = true
-                    }
+                    val dy = ev.rawY - downY
+                    if (!dragging && kotlin.math.abs(dy) > touchSlop) dragging = true
                     if (dragging) {
-                        val parent = v.parent as android.view.ViewGroup
-                        v.translationX = (startTx + (ev.rawX - dRawX))
-                            .coerceIn(-(v.left.toFloat()), (parent.width - v.right).toFloat())
-                        v.translationY = (startTy + (ev.rawY - dRawY))
-                            .coerceIn(-(v.top.toFloat()), (parent.height - v.bottom).toFloat())
+                        val p = v.parent as? android.view.ViewGroup ?: return@setOnTouchListener true
+                        val maxUp = maxOf(p.height - v.top - 260f, 0f)
+                        v.translationY = (startTransY + dy).coerceIn(-maxUp, 0f)
                     }
                     true
                 }
                 android.view.MotionEvent.ACTION_UP -> {
-                    prefs.edit()
-                        .putFloat("ai_fab_tx", v.translationX)
-                        .putFloat("ai_fab_ty", v.translationY)
-                        .apply()
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
+                    prefs.edit().putFloat("ai_fab_y", v.translationY).apply()
                     if (!dragging) v.performClick()
                     true
                 }
@@ -323,7 +394,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun setFabVisible(visible: Boolean) {
         val fab = binding.centerFab
-        binding.fabLabel.isVisible = visible
         fab.animate().cancel()
         if (visible) {
             fab.visibility = View.VISIBLE

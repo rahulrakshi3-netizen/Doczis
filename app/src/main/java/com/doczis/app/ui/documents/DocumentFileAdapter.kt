@@ -38,31 +38,49 @@ class DocumentFileAdapter(
                     binding.fileType.text = "PDF"
                     binding.thumbnailIcon.setImageResource(R.drawable.ic_pdf)
                     binding.thumbnailBg.background = ContextCompat.getDrawable(ctx, R.drawable.bg_icon_badge_red)
+                    binding.thumbnailIcon.setColorFilter(ContextCompat.getColor(ctx, R.color.icon_red))
                 }
                 "docx" -> {
                     binding.fileType.text = "DOCX"
                     binding.thumbnailIcon.setImageResource(R.drawable.ic_convert)
                     binding.thumbnailBg.background = ContextCompat.getDrawable(ctx, R.drawable.bg_icon_badge_blue)
+                    binding.thumbnailIcon.setColorFilter(ContextCompat.getColor(ctx, R.color.icon_blue))
                 }
                 "pptx" -> {
                     binding.fileType.text = "PPTX"
                     binding.thumbnailIcon.setImageResource(R.drawable.ic_convert)
                     binding.thumbnailBg.background = ContextCompat.getDrawable(ctx, R.drawable.bg_icon_badge_orange)
+                    binding.thumbnailIcon.setColorFilter(ContextCompat.getColor(ctx, R.color.icon_orange))
                 }
                 "png", "jpg", "jpeg", "webp", "gif" -> {
                     binding.fileType.text = ext.uppercase()
                     binding.thumbnailIcon.setImageResource(R.drawable.ic_image)
                     binding.thumbnailBg.background = ContextCompat.getDrawable(ctx, R.drawable.bg_icon_badge_purple)
+                    binding.thumbnailIcon.setColorFilter(ContextCompat.getColor(ctx, R.color.icon_purple))
                 }
                 else -> {
                     binding.fileType.text = ext.uppercase()
                     binding.thumbnailIcon.setImageResource(R.drawable.ic_pdf_viewer)
                     binding.thumbnailBg.background = ContextCompat.getDrawable(ctx, R.drawable.bg_icon_badge_green)
+                    binding.thumbnailIcon.setColorFilter(ContextCompat.getColor(ctx, R.color.brand_green))
                 }
             }
 
             binding.root.setOnClickListener { onItemClick(file) }
-            binding.menuButton.setOnClickListener { onItemDelete(file) }
+            binding.fileName.setOnClickListener { onItemClick(file) }
+
+            binding.menuButton.setOnClickListener { view ->
+                android.widget.PopupMenu(view.context, view).apply {
+                    menu.add("Delete")
+                    setOnMenuItemClickListener { item ->
+                        if (item.title.toString() == "Delete") {
+                            onItemDelete(file)
+                            true
+                        } else false
+                    }
+                    show()
+                }
+            }
         }
 
         private fun formatSize(bytes: Long): String {

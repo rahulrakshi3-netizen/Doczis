@@ -147,12 +147,12 @@ class PdfVisionProcessor @Inject constructor(
 
     private companion object {
         const val MAX_OCR_PAGES = 10
-        const val MAX_AI_IMAGES = 4
+        const val MAX_AI_IMAGES = 2
         const val MIN_CHARS_PER_PAGE = 100
-        const val RENDER_DPI = 150f
-        const val MAX_BITMAP_WIDTH = 1024
-        const val JPEG_QUALITY = 80
-        const val MAX_IMAGE_BYTES = 512 * 1024
+        const val RENDER_DPI = 120f
+        const val MAX_BITMAP_WIDTH = 800
+        const val JPEG_QUALITY = 60
+        const val MAX_IMAGE_BYTES = 300 * 1024
         const val MIME_JPEG = "image/jpeg"
     }
 }

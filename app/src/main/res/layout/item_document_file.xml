@@ -28,8 +28,7 @@
                 android:layout_height="18dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_pdf"
-                app:tint="@color/text_primary" />
+                android:src="@drawable/ic_pdf" />
 
         </FrameLayout>
 

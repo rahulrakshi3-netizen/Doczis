@@ -62,8 +62,8 @@
                         android:id="@+id/darkModeSwitch"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:thumbTint="@color/text_tertiary"
-                        app:trackTint="@color/progress_track" />
+                        android:thumbTint="@color/brand_green"
+                        app:trackTint="@color/brand_green_glow" />
 
                 </LinearLayout>
 
@@ -91,8 +91,8 @@
                         android:id="@+id/notificationSwitch"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:thumbTint="@color/text_tertiary"
-                        app:trackTint="@color/progress_track" />
+                        android:thumbTint="@color/brand_green"
+                        app:trackTint="@color/brand_green_glow" />
 
                 </LinearLayout>
 
@@ -146,8 +146,9 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="wrap_content"
                     android:gravity="center_vertical"
+                    android:minHeight="48dp"
                     android:orientation="horizontal"
                     android:paddingHorizontal="16dp">
 
@@ -163,7 +164,11 @@
                         android:id="@+id/clearCacheButton"
                         style="@style/Widget.Material3.Button.TextButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="32dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="8dp"
                         android:text="Clear"
                         android:textColor="@color/error_red"
                         android:textSize="13sp"
@@ -329,7 +334,7 @@
                     android:layout_height="wrap_content"
                     android:paddingHorizontal="16dp"
                     android:paddingBottom="4dp"
-                    android:text="DOCZIS v1.0"
+                    android:text="DOCZIS v1.1"
                     android:textColor="@color/text_primary"
                     android:textSize="14sp" />
 
@@ -341,6 +346,22 @@
                     android:text="Smart Document Hub"
                     android:textColor="@color/text_secondary"
                     android:textSize="13sp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/divider" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="14dp"
+                    android:text="DOCZIS was built because we were tired of the same struggle \u2014 jumping between a dozen websites and apps, each with its own ads, its own login wall, its own \u201Cupgrade to pro\u201D nag screen. Every tool does one thing and forces you through a maze of pop-ups.\n\nSo we built the tool we wished existed. One app. Offline. No accounts. No ads. No data leaving your phone. Just honest, fast document tools that respect your time and your privacy.\n\nThis isn\u2019t a startup. This isn\u2019t a business. This is a fix.\n\n\u2014 Rahul"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp"
+                    android:lineSpacingExtra="3dp"
+                    android:fontFamily="sans-serif-light" />
 
                 <View
                     android:layout_width="match_parent"
