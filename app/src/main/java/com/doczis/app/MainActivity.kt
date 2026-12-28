@@ -27,6 +27,7 @@ import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
 import com.doczis.app.databinding.ActivityMainBinding
 import com.doczis.app.ui.home.HomeViewModel
+import com.doczis.app.util.DocumentAccess
 import com.doczis.app.util.FileSaveManager
 import com.doczis.app.util.UpdateChecker
 import dagger.hilt.android.AndroidEntryPoint
@@ -44,6 +45,8 @@ class MainActivity : AppCompatActivity() {
     private var imeBottomInset = 0
     private var statusBarTopInset = 0
     private var currentPager = 0
+    private var toolsListMode = false
+    private var documentsGridMode = false
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -54,23 +57,44 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         setupEdgeToEdge()
+        toolsListMode = getSharedPreferences("doczis_ui", MODE_PRIVATE)
+            .getBoolean("tools_view_mode", false)
+        documentsGridMode = getSharedPreferences("doczis_ui", MODE_PRIVATE)
+            .getBoolean("documents_view_mode", false)
 
         openFileLauncher = registerForActivityResult(
             ActivityResultContracts.OpenDocument()
         ) { uri ->
             uri?.let {
-                val name = FileSaveManager.getFileName(this, it, "").lowercase()
-                val cls = when {
-                    name.endsWith(".pdf") -> com.doczis.app.ui.pdfviewer.PdfViewerActivity::class.java
-                    name.endsWith(".docx") || name.endsWith(".pptx") -> com.doczis.app.ui.documentviewer.DocumentViewerActivity::class.java
-                    name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".webp") || name.endsWith(".gif") -> com.doczis.app.ui.imageviewer.ImageViewerActivity::class.java
-                    else -> com.doczis.app.ui.pdfviewer.PdfViewerActivity::class.java
+                try {
+                    DocumentAccess.persistReadPermission(this, it)
+                    val name = FileSaveManager.getFileName(this, it, "")
+                    val cls = com.doczis.app.util.ViewerRouter.viewerFor(name)
+                    if (cls == null) {
+                        android.widget.Toast.makeText(
+                            this,
+                            "Doczis can't open \"$name\".\nSupported: ${com.doczis.app.util.ViewerRouter.SUPPORTED_HINT}",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        return@let
+                    }
+                    val intent = android.content.Intent(this, cls).apply {
+                        // setDataAndType: Intent.setType() clears the data URI and
+                        // Intent.setData() clears the type, so setting them one by
+                        // one used to leave the viewer without a URI.
+                        setDataAndType(it, com.doczis.app.util.ViewerRouter.mimeTypeFor(name))
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        putExtra("file_name", name)
+                    }
+                    startActivity(intent)
+                } catch (e: Exception) {
+                    com.doczis.app.util.ErrorHandler.logError("openDocument", e)
+                    android.widget.Toast.makeText(
+                        this,
+                        "Couldn't open that file: ${e.message ?: "unknown error"}",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
                 }
-                val intent = android.content.Intent(this, cls).apply {
-                    data = it
-                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                startActivity(intent)
             }
         }
 
@@ -91,11 +115,8 @@ class MainActivity : AppCompatActivity() {
             binding.navHostFragment.updatePadding(top = if (isAi) statusBarTopInset else 0)
             applyBottomInsets()
             setFabVisible(isPager && !isAi)
-            updateHeaderForPage(currentPager, isPager)
 
-            if (isPager) {
-                binding.bottomNavigation.menu.findItem(pageToTab(currentPager)).isChecked = true
-            }
+            if (isPager) attachPagerSync() else updateHeaderForPage(currentPager, false)
         }
 
         binding.settingsButton.setOnClickListener {
@@ -105,16 +126,30 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        binding.viewToggleButton.setOnClickListener {
+            toolsListMode = !toolsListMode
+            getSharedPreferences("doczis_ui", MODE_PRIVATE)
+                .edit()
+                .putBoolean("tools_view_mode", toolsListMode)
+                .apply()
+            updateToolsToggleIcon()
+            getToolsFragment()?.setListMode(toolsListMode)
+        }
+
+        binding.documentsViewToggleButton.setOnClickListener {
+            documentsGridMode = !documentsGridMode
+            getSharedPreferences("doczis_ui", MODE_PRIVATE)
+                .edit()
+                .putBoolean("documents_view_mode", documentsGridMode)
+                .apply()
+            updateDocumentsToggleIcon()
+            getDocumentsFragment()?.setGridMode(documentsGridMode)
+        }
+
         binding.centerFab.setOnClickListener {
-            openFileLauncher?.launch(arrayOf(
-                "application/pdf",
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                "image/png",
-                "image/jpeg",
-                "image/webp",
-                "image/gif"
-            ))
+            // Show every file instead of filtering by MIME: many providers hand
+            // out generic types for .xlsx/.docx, which used to hide them here.
+            openFileLauncher?.launch(arrayOf("*/*"))
         }
 
         setupDraggableAiButton()
@@ -165,13 +200,30 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupPagerSync() {
         binding.mainRoot.postDelayed({
-            val pager = getPager() ?: return@postDelayed
-            pager.registerPageChange { position ->
-                currentPager = position
-                updateHeaderForPage(position, true)
-                binding.bottomNavigation.menu.findItem(pageToTab(position)).isChecked = true
-            }
+            attachPagerSync()
         }, 100)
+    }
+
+    /**
+     * (Re-)attaches the pager page-change callback and resyncs the header from
+     * the pager's current position. Called whenever the pager becomes the current
+     * destination, because navigating to a tool destroys the pager's view and the
+     * ViewPager2 is recreated without its previous listener.
+     */
+    private fun attachPagerSync() {
+        val pager = getPager() ?: return
+        val pageChange: (Int) -> Unit = { position ->
+            currentPager = position
+            updateHeaderForPage(position, true)
+            binding.bottomNavigation.menu.findItem(pageToTab(position)).isChecked = true
+        }
+        pager.onPageChange = pageChange
+        val current = pager.currentPage
+        if (current >= 0) {
+            currentPager = current
+            updateHeaderForPage(current, true)
+            binding.bottomNavigation.menu.findItem(pageToTab(current)).isChecked = true
+        }
     }
 
     private fun getPager(): com.doczis.app.ui.main.MainPagerFragment? {
@@ -194,7 +246,13 @@ class MainActivity : AppCompatActivity() {
             binding.headerSubtitle.isVisible = false
             binding.searchButton.isVisible = false
             binding.settingsButton.isVisible = false
+            binding.viewToggleButton.isVisible = false
+            binding.documentsViewToggleButton.isVisible = false
             return
+        }
+        if (page != 0 && binding.searchContent.isVisible) {
+            getHomeViewModel()?.search("")
+            showNormalHeader()
         }
         binding.pageChip.text = when (page) {
             1 -> "Documents"
@@ -206,6 +264,36 @@ class MainActivity : AppCompatActivity() {
         binding.searchButton.isVisible = page == 0
         binding.settingsButton.isVisible = page != 3
         binding.aiFloatingButton.isVisible = page != 3
+        binding.viewToggleButton.isVisible = page == 2
+        binding.documentsViewToggleButton.isVisible = page == 1
+        if (page == 1) updateDocumentsToggleIcon()
+        if (page == 2) updateToolsToggleIcon()
+    }
+
+    private fun updateToolsToggleIcon() {
+        binding.viewToggleButton.setImageResource(
+            if (toolsListMode) R.drawable.ic_view_grid else R.drawable.ic_view_list
+        )
+    }
+
+    private fun updateDocumentsToggleIcon() {
+        binding.documentsViewToggleButton.setImageResource(
+            if (documentsGridMode) R.drawable.ic_view_list else R.drawable.ic_view_grid
+        )
+    }
+
+    private fun getToolsFragment(): com.doczis.app.ui.tools.ToolsFragment? {
+        val pager = getPager() ?: return null
+        return pager.childFragmentManager.fragments.firstOrNull {
+            it is com.doczis.app.ui.tools.ToolsFragment
+        } as? com.doczis.app.ui.tools.ToolsFragment
+    }
+
+    private fun getDocumentsFragment(): com.doczis.app.ui.documents.DocumentsFragment? {
+        val pager = getPager() ?: return null
+        return pager.childFragmentManager.fragments.firstOrNull {
+            it is com.doczis.app.ui.documents.DocumentsFragment
+        } as? com.doczis.app.ui.documents.DocumentsFragment
     }
 
     private fun popToPager() {
@@ -269,10 +357,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyBottomInsets() {
-        val density = resources.displayMetrics.density
         val navVisible = binding.bottomNavigation.isVisible
         binding.navHostFragment.updatePadding(
-            bottom = maxOf(if (navVisible) 0 else navBarBottomInset, imeBottomInset)
+            bottom = if (navVisible) 0 else maxOf(navBarBottomInset, imeBottomInset)
         )
     }
 

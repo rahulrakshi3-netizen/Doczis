@@ -18,10 +18,10 @@ import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.doczis.app.R
 import com.doczis.app.databinding.FragmentHomeBinding
-import com.doczis.app.ui.documentviewer.DocumentViewerActivity
-import com.doczis.app.ui.imageviewer.ImageViewerActivity
-import com.doczis.app.ui.pdfviewer.PdfViewerActivity
+import com.doczis.app.util.DocumentAccess
 import com.doczis.app.util.ErrorHandler
+import com.doczis.app.util.ViewerRouter
+import com.doczis.app.ui.documentviewer.DocumentViewerActivity
 import java.io.File
 import java.util.Calendar
 import kotlinx.coroutines.Dispatchers
@@ -51,9 +51,6 @@ class HomeFragment : Fragment() {
         setupStats()
         setupRecentFiles()
 
-        binding.closeButton.setOnClickListener {
-            binding.dashboardCard.isVisible = false
-        }
         binding.seeAllButton.setOnClickListener {
             (activity as? com.doczis.app.MainActivity)?.openPage(1)
         }
@@ -66,7 +63,7 @@ class HomeFragment : Fragment() {
             hour < 17 -> "Good Afternoon"
             else -> "Good Evening"
         }
-        binding.greetingText.text = "$greeting, Rahul 👋"
+        binding.greetingText.text = greeting
     }
 
     private fun setupStats() {
@@ -106,41 +103,71 @@ class HomeFragment : Fragment() {
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.searchQuery.collectLatest { query ->
+                val searching = query.isNotBlank()
+                binding.dashboardCard.isVisible = !searching
+                binding.recentHeaderRow.isVisible = !searching
+                if (searching) binding.root.scrollTo(0, 0)
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.displayFiles.collectLatest { files ->
                 binding.emptyState.isVisible = files.isEmpty()
                 binding.recentFilesRecyclerView.isVisible = files.isNotEmpty()
-                adapter.submitList(files.take(5))
+                val searching = viewModel.searchQuery.value.isNotBlank()
+                adapter.submitList(if (searching) files else files.take(5))
             }
         }
     }
 
     private fun launchViewer(file: com.doczis.app.data.db.FileEntity) {
-        val uri = uriFromPath(file.filePath) ?: return
-        val name = file.fileName.lowercase()
-        val cls = when {
-            name.endsWith(".pdf") -> PdfViewerActivity::class.java
-            name.endsWith(".docx") || name.endsWith(".pptx") -> DocumentViewerActivity::class.java
-            name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".webp") || name.endsWith(".gif") -> ImageViewerActivity::class.java
-            else -> PdfViewerActivity::class.java
+        val context = requireContext()
+        val uri = uriFromPath(file.filePath)
+        if (uri == null || !DocumentAccess.canRead(context, uri)) {
+            // The old picker grant is gone (or the file was moved). Drop the
+            // dead entry instead of letting startActivity throw a SecurityException.
+            viewModel.deleteFile(file)
+            Toast.makeText(
+                context,
+                "This file can no longer be opened. Add it again with +.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
         }
-        val intent = Intent(requireContext(), cls).apply {
+        val cls = ViewerRouter.viewerFor(file.fileName)
+        if (cls == null) {
+            Toast.makeText(
+                context,
+                "Doczis can't open \"${file.fileName}\".\nSupported: ${ViewerRouter.SUPPORTED_HINT}",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        val intent = Intent(context, cls).apply {
             data = uri
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addCategory(Intent.CATEGORY_DEFAULT)
+            putExtra("file_name", file.fileName)
         }
-        startActivity(intent)
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            ErrorHandler.logError("openRecent", e)
+            Toast.makeText(context, "Cannot open this file", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun uriFromPath(path: String): Uri? {
-        return if (path.startsWith("content://")) {
-            Uri.parse(path)
-        } else {
-            val file = File(path)
-            if (!file.exists()) {
-                Toast.makeText(requireContext(), "File not found", Toast.LENGTH_SHORT).show()
-                return null
+        return runCatching {
+            if (path.startsWith("content://")) {
+                Uri.parse(path)
+            } else {
+                val file = File(path)
+                if (!file.exists() || !file.canRead()) return null
+                FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", file)
             }
-            FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", file)
-        }
+        }.getOrNull()
     }
 
     private fun deleteFileDirect(file: com.doczis.app.data.db.FileEntity) {

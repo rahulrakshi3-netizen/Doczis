@@ -5,7 +5,7 @@
         android:angle="135"
         android:startColor="@color/greeting_bg_start"
         android:centerColor="@color/greeting_bg_end"
-        android:endColor="#1A2D1C"
+        android:endColor="@color/greeting_bg_end"
         android:type="linear" />
     <stroke
         android:width="1dp"

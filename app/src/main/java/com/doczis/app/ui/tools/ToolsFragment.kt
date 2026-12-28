@@ -1,5 +1,6 @@
 package com.doczis.app.ui.tools
 
+import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -15,6 +16,7 @@ class ToolsFragment : Fragment() {
 
     private var _binding: FragmentToolsBinding? = null
     private val binding get() = _binding!!
+    private var listMode = false
 
     private val tools = listOf(
         ToolListItem.Header(ToolCategory.CONVERT_CREATE),
@@ -48,14 +50,32 @@ class ToolsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        listMode = requireActivity()
+            .getSharedPreferences("doczis_ui", Context.MODE_PRIVATE)
+            .getBoolean("tools_view_mode", false)
+
+        setUpList()
+    }
+
+    /**
+     * Switches between the grid (2 columns) and list (1 column) layout. Called
+     * from [MainActivity] through the header's view-toggle button.
+     */
+    fun setListMode(listMode: Boolean) {
+        if (this.listMode == listMode) return
+        this.listMode = listMode
+        setUpList()
+    }
+
+    private fun setUpList() {
+        val layoutManager = GridLayoutManager(requireContext(), if (listMode) 1 else 2)
+        val newAdapter = ToolAdapter(tools) { tool -> openTool(tool.screen) }.also {
+            it.listMode = listMode
+        }
+        newAdapter.attachSpanSizeLookup(layoutManager)
         binding.toolsRecyclerView.apply {
-            val layoutManager = GridLayoutManager(requireContext(), 2)
-            val adapter = ToolAdapter(tools) { tool ->
-                openTool(tool.screen)
-            }
-            adapter.attachSpanSizeLookup(layoutManager)
             this.layoutManager = layoutManager
-            this.adapter = adapter
+            this.adapter = newAdapter
         }
     }
 

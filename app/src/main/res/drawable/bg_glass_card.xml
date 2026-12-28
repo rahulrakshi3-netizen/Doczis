@@ -10,7 +10,7 @@
         <shape android:shape="rectangle">
             <solid android:color="@color/frost_white" />
             <corners android:radius="16dp" />
-            <stroke android:width="0.5dp" android:color="#0FFFFFFF" />
+            <stroke android:width="0.5dp" android:color="@color/card_stroke" />
         </shape>
     </item>
 </layer-list>

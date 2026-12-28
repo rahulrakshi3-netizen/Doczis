@@ -43,10 +43,10 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
-                        android:maxLines="2"
-                        android:text="Good Evening, Rahul 👋"
+                        android:maxLines="1"
+                        android:text="Good Evening, Rahul"
                         android:textColor="@color/text_primary"
-                        android:textSize="26sp"
+                        android:textSize="19sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -56,18 +56,8 @@
                         android:layout_marginTop="4dp"
                         android:text="Here's what's happening"
                         android:textColor="@color/text_secondary"
-                        android:textSize="15sp" />
+                        android:textSize="13sp" />
                 </LinearLayout>
-
-                <ImageButton
-                    android:id="@+id/closeButton"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:layout_marginStart="8dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Dismiss"
-                    android:src="@drawable/ic_close"
-                    app:tint="@color/text_tertiary" />
             </LinearLayout>
 
             <TextView
@@ -120,7 +110,7 @@
                         android:id="@+id/statTotal"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:autoSizeMaxTextSize="25sp"
+                        android:autoSizeMaxTextSize="21sp"
                         android:autoSizeMinTextSize="12sp"
                         android:autoSizeTextType="uniform"
                         android:ellipsize="end"
@@ -128,14 +118,14 @@
                         android:maxLines="1"
                         android:text="0"
                         android:textColor="@color/text_primary"
-                        android:textSize="25sp"
+                        android:textSize="21sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:autoSizeMaxTextSize="13sp"
+                        android:autoSizeMaxTextSize="12sp"
                         android:autoSizeMinTextSize="10sp"
                         android:autoSizeTextType="uniform"
                         android:ellipsize="end"
@@ -143,7 +133,7 @@
                         android:maxLines="1"
                         android:text="Total Files"
                         android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
+                        android:textSize="12sp" />
                 </LinearLayout>
 
                 <View
@@ -164,7 +154,7 @@
                         android:id="@+id/statProtected"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:autoSizeMaxTextSize="25sp"
+                        android:autoSizeMaxTextSize="21sp"
                         android:autoSizeMinTextSize="12sp"
                         android:autoSizeTextType="uniform"
                         android:ellipsize="end"
@@ -172,14 +162,14 @@
                         android:maxLines="1"
                         android:text="0"
                         android:textColor="@color/text_primary"
-                        android:textSize="25sp"
+                        android:textSize="21sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:autoSizeMaxTextSize="13sp"
+                        android:autoSizeMaxTextSize="12sp"
                         android:autoSizeMinTextSize="10sp"
                         android:autoSizeTextType="uniform"
                         android:ellipsize="end"
@@ -187,7 +177,7 @@
                         android:maxLines="1"
                         android:text="Protected"
                         android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
+                        android:textSize="12sp" />
                 </LinearLayout>
 
                 <View
@@ -208,7 +198,7 @@
                         android:id="@+id/statOcr"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:autoSizeMaxTextSize="25sp"
+                        android:autoSizeMaxTextSize="21sp"
                         android:autoSizeMinTextSize="12sp"
                         android:autoSizeTextType="uniform"
                         android:ellipsize="end"
@@ -216,14 +206,14 @@
                         android:maxLines="1"
                         android:text="0"
                         android:textColor="@color/text_primary"
-                        android:textSize="25sp"
+                        android:textSize="21sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:autoSizeMaxTextSize="13sp"
+                        android:autoSizeMaxTextSize="12sp"
                         android:autoSizeMinTextSize="10sp"
                         android:autoSizeTextType="uniform"
                         android:ellipsize="end"
@@ -231,7 +221,7 @@
                         android:maxLines="1"
                         android:text="Scanned"
                         android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
+                        android:textSize="12sp" />
                 </LinearLayout>
 
                 <View
@@ -252,7 +242,7 @@
                         android:id="@+id/statSaved"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:autoSizeMaxTextSize="25sp"
+                        android:autoSizeMaxTextSize="21sp"
                         android:autoSizeMinTextSize="12sp"
                         android:autoSizeTextType="uniform"
                         android:ellipsize="end"
@@ -260,14 +250,14 @@
                         android:maxLines="1"
                         android:text="0 B"
                         android:textColor="@color/text_primary"
-                        android:textSize="25sp"
+                        android:textSize="21sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:autoSizeMaxTextSize="13sp"
+                        android:autoSizeMaxTextSize="12sp"
                         android:autoSizeMinTextSize="10sp"
                         android:autoSizeTextType="uniform"
                         android:ellipsize="end"
@@ -275,12 +265,13 @@
                         android:maxLines="1"
                         android:text="Storage Used"
                         android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
+                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/recentHeaderRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="32dp"
@@ -293,7 +284,7 @@
                 android:layout_weight="1"
                 android:text="Recent Documents"
                 android:textColor="@color/text_primary"
-                android:textSize="23sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -305,7 +296,7 @@
                 android:paddingVertical="6dp"
                 android:text="See all"
                 android:textColor="@color/brand_green"
-                android:textSize="15sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
 

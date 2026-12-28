@@ -37,7 +37,7 @@
                     android:letterSpacing="0.04"
                     android:text="DOCZIS"
                     android:textColor="@color/text_primary"
-                    android:textSize="26sp"
+                    android:textSize="20sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -61,6 +61,28 @@
                 android:layout_marginEnd="8dp" />
 
             <ImageButton
+                android:id="@+id/documentsViewToggleButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_header_btn"
+                android:contentDescription="Toggle documents view"
+                android:src="@drawable/ic_view_grid"
+                android:layout_marginEnd="8dp"
+                android:visibility="gone"
+                app:tint="@color/text_primary" />
+
+            <ImageButton
+                android:id="@+id/viewToggleButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_header_btn"
+                android:contentDescription="Toggle tools view"
+                android:src="@drawable/ic_view_list"
+                android:layout_marginEnd="8dp"
+                android:visibility="gone"
+                app:tint="@color/text_primary" />
+
+            <ImageButton
                 android:id="@+id/settingsButton"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
@@ -78,6 +100,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingHorizontal="8dp"
+            android:paddingTop="20dp"
             android:visibility="gone">
 
             <ImageButton

@@ -62,7 +62,10 @@ class ZoomableImageView @JvmOverloads constructor(
     private var vh = 0f
 
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-        override fun onScaleBegin(d: ScaleGestureDetector): Boolean = true
+        override fun onScaleBegin(d: ScaleGestureDetector): Boolean {
+            parent?.requestDisallowInterceptTouchEvent(true)
+            return true
+        }
         override fun onScale(d: ScaleGestureDetector): Boolean {
             val newScale = getCurrentScale() * d.scaleFactor
             val clamped = newScale.coerceIn(minScale, maxScale * 1.2f)
@@ -184,6 +187,11 @@ class ZoomableImageView @JvmOverloads constructor(
                 isFlinging = false
                 scroller.forceFinished(true)
                 savedMatrix.set(matrix)
+                // When the page is fitted, let the parent (RecyclerView) scroll it.
+                parent?.requestDisallowInterceptTouchEvent(getCurrentScale() > minScale + 0.01f)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> {
                 val pointerIndex = event.findPointerIndex(activePointerId)
@@ -197,7 +205,7 @@ class ZoomableImageView @JvmOverloads constructor(
                     isDragging = true
                 }
 
-                if (isDragging && !scaleDetector.isInProgress) {
+                if (isDragging && !scaleDetector.isInProgress && getCurrentScale() > minScale + 0.001f) {
                     matrix.postTranslate(dx, dy)
                     clampBounds()
                     imageMatrix = matrix
@@ -221,6 +229,9 @@ class ZoomableImageView @JvmOverloads constructor(
                     activePointerId = event.getPointerId(newIndex)
                     lastTouchX = event.getX(newIndex)
                     lastTouchY = event.getY(newIndex)
+                }
+                if (event.pointerCount - 1 <= 1) {
+                    parent?.requestDisallowInterceptTouchEvent(getCurrentScale() > minScale + 0.01f)
                 }
             }
         }

@@ -2,7 +2,9 @@ package com.doczis.app.ui.imagetopdf
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.graphics.pdf.PdfDocument
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -93,6 +95,9 @@ class ImageToPdfFragment : Fragment() {
                         NotificationHelper.showFileSavedNotification(requireContext(), "PDF Created", result.first, result.second)
                         Toast.makeText(requireContext(), "PDF saved: ${result.first}", Toast.LENGTH_LONG).show()
                         findNavController().navigateUp()
+                    } catch (e: OutOfMemoryError) {
+                        ErrorHandler.logError("imageToPdf OOM", e)
+                        Toast.makeText(requireContext(), "Not enough memory to convert these images", Toast.LENGTH_LONG).show()
                     } catch (e: Exception) {
                         ErrorHandler.logError("imageToPdf", e)
                         Toast.makeText(requireContext(), "Error: ${e.message}", Toast.LENGTH_LONG).show()
@@ -109,49 +114,34 @@ class ImageToPdfFragment : Fragment() {
 
     private fun generatePdf(uris: List<Uri>, fileName: String): Triple<String, String, Long> {
         val document = PdfDocument()
-        val pageW = 1190
-        val pageH = 1684
-
         try {
-            for ((idx, uri) in uris.withIndex()) {
-                val inputStream = requireContext().contentResolver.openInputStream(uri) ?: continue
-                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeStream(inputStream, null, options)
-                inputStream.close()
-                if (options.outWidth <= 0 || options.outHeight <= 0) continue
+            var pageNumber = 0
+            for (uri in uris) {
+                val original = decodeBitmapBounded(uri) ?: continue
+                val bitmap = rotateForExif(uri, original)
+                if (bitmap !== original) original.recycle()
 
-                var inSampleSize = 1
-                var scaledW = options.outWidth
-                var scaledH = options.outHeight
-                val maxDim = 4096
-                while (scaledW > maxDim || scaledH > maxDim) {
-                    inSampleSize *= 2
-                    scaledW = options.outWidth / inSampleSize
-                    scaledH = options.outHeight / inSampleSize
-                }
+                val isLandscape = bitmap.width >= bitmap.height
+                val pageW = if (isLandscape) LANDSCAPE_W else PORTRAIT_W
+                val pageH = if (isLandscape) LANDSCAPE_H else PORTRAIT_H
 
-                val decodeStream = requireContext().contentResolver.openInputStream(uri)
-                val bitmapOptions = BitmapFactory.Options().apply {
-                    this.inSampleSize = inSampleSize
-                    this.inPreferredConfig = Bitmap.Config.ARGB_8888
-                }
-                val bitmap = BitmapFactory.decodeStream(decodeStream, null, bitmapOptions)
-                decodeStream?.close()
-                if (bitmap == null) continue
-
-                val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, idx + 1).create()
+                pageNumber++
+                val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, pageNumber).create()
                 val page = document.startPage(pageInfo)
-                val canvas = page.canvas
-                val scale = minOf(pageW.toFloat() / bitmap.width, pageH.toFloat() / bitmap.height)
-                val drawW = (bitmap.width * scale).toInt()
-                val drawH = (bitmap.height * scale).toInt()
-                val left = (pageW - drawW) / 2
-                val top = (pageH - drawH) / 2
-                val scaledBitmap = Bitmap.createScaledBitmap(bitmap, drawW, drawH, true)
-                canvas.drawBitmap(scaledBitmap, left.toFloat(), top.toFloat(), null)
-                scaledBitmap.recycle()
+                try {
+                    val canvas = page.canvas
+                    val scale = minOf(pageW.toFloat() / bitmap.width, pageH.toFloat() / bitmap.height)
+                    val drawW = (bitmap.width * scale).toInt().coerceIn(1, pageW)
+                    val drawH = (bitmap.height * scale).toInt().coerceIn(1, pageH)
+                    val left = (pageW - drawW) / 2
+                    val top = (pageH - drawH) / 2
+                    val scaled = Bitmap.createScaledBitmap(bitmap, drawW, drawH, true)
+                    canvas.drawBitmap(scaled, left.toFloat(), top.toFloat(), null)
+                    if (scaled !== bitmap) scaled.recycle()
+                } finally {
+                    document.finishPage(page)
+                }
                 bitmap.recycle()
-                document.finishPage(page)
             }
 
             if (document.pages.isEmpty()) throw Exception("No valid images could be processed")
@@ -166,12 +156,92 @@ class ImageToPdfFragment : Fragment() {
             } catch (_: Exception) { -1L }
             return Triple(fileName, fileUri.toString(), fileSize)
         } finally {
-            if (document.pages.isNotEmpty()) document.close()
+            runCatching { document.close() }
         }
     }
 
-    override fun onDestroyView() {
-        _binding = null
-        super.onDestroyView()
+    /**
+     * Decodes an image, downsampling so the largest dimension never exceeds
+     * [MAX_DECODE_DIM], which bounds peak memory regardless of the source size.
+     */
+    private fun decodeBitmapBounded(uri: Uri): Bitmap? {
+        try {
+            val bounds = requireContext().contentResolver.openInputStream(uri)?.use { input ->
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeStream(input, null, options)
+                options
+            } ?: return null
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+            var inSampleSize = 1
+            while (bounds.outWidth / inSampleSize > MAX_DECODE_DIM ||
+                bounds.outHeight / inSampleSize > MAX_DECODE_DIM
+            ) {
+                inSampleSize *= 2
+            }
+
+            return try {
+                requireContext().contentResolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(
+                        input,
+                        null,
+                        BitmapFactory.Options().apply {
+                            this.inSampleSize = inSampleSize
+                            inPreferredConfig = Bitmap.Config.ARGB_8888
+                        }
+                    )
+                }
+            } catch (oom: OutOfMemoryError) {
+                ErrorHandler.logError("imageToPdf decode OOM", oom)
+                requireContext().contentResolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(
+                        input,
+                        null,
+                        BitmapFactory.Options().apply {
+                            inSampleSize = inSampleSize * 2
+                            inPreferredConfig = Bitmap.Config.RGB_565
+                        }
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            ErrorHandler.logError("imageToPdf decode", e)
+            return null
+        }
+    }
+
+    /** Applies EXIF rotation so phone photos are not drawn sideways. */
+    private fun rotateForExif(uri: Uri, bitmap: Bitmap): Bitmap {
+        return try {
+            val rotation = requireContext().contentResolver.openInputStream(uri)?.use { input ->
+                when (ExifInterface(input).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+            if (rotation == 0f || rotation % 360f == 0f) {
+                bitmap
+            } else {
+                val matrix = Matrix().apply { postRotate(rotation) }
+                val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                if (rotated == bitmap) bitmap else rotated
+            }
+        } catch (e: Exception) {
+            ErrorHandler.logError("imageToPdf exif", e)
+            bitmap
+        }
+    }
+
+    private companion object {
+        const val PORTRAIT_W = 1190
+        const val PORTRAIT_H = 1684
+        const val LANDSCAPE_W = 1684
+        const val LANDSCAPE_H = 1190
+        const val MAX_DECODE_DIM = 2048
     }
 }

@@ -41,9 +41,9 @@ class FileAdapter(
             val ctx = binding.root.context
             when {
                 name.endsWith(".pdf") -> {
-                    binding.fileTypeIcon.setImageResource(R.drawable.ic_pdf_viewer)
+                    binding.fileTypeIcon.clearColorFilter()
+                    binding.fileTypeIcon.setImageResource(R.drawable.ic_pdf_page)
                     binding.fileTypeBadge.background = ContextCompat.getDrawable(ctx, R.drawable.bg_icon_badge_red)
-                    binding.fileTypeIcon.setColorFilter(ContextCompat.getColor(ctx, R.color.icon_red))
                 }
                 name.endsWith(".docx") -> {
                     binding.fileTypeIcon.setImageResource(R.drawable.ic_docx)

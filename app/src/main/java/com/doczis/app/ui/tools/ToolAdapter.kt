@@ -8,6 +8,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.doczis.app.R
 import com.doczis.app.databinding.ItemCategoryHeaderBinding
 import com.doczis.app.databinding.ItemToolCardBinding
+import com.doczis.app.databinding.ItemToolRowBinding
 import com.doczis.app.ui.navigation.Screen
 
 class ToolAdapter(
@@ -18,36 +19,35 @@ class ToolAdapter(
     companion object {
         private const val TYPE_HEADER = 0
         private const val TYPE_TOOL = 1
+        private const val TYPE_TOOL_ROW = 2
     }
 
+    /** When true, tools are drawn as full-width rows (list view) instead of cards. */
+    var listMode = false
+
     override fun getItemViewType(position: Int): Int {
-        return when (items[position]) {
+        return when (val item = items[position]) {
             is ToolListItem.Header -> TYPE_HEADER
-            is ToolListItem.Item -> TYPE_TOOL
+            is ToolListItem.Item -> if (listMode) TYPE_TOOL_ROW else TYPE_TOOL
         }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
         return when (viewType) {
-            TYPE_HEADER -> {
-                val binding = ItemCategoryHeaderBinding.inflate(
-                    LayoutInflater.from(parent.context), parent, false
-                )
-                HeaderViewHolder(binding)
-            }
-            else -> {
-                val binding = ItemToolCardBinding.inflate(
-                    LayoutInflater.from(parent.context), parent, false
-                )
-                ToolViewHolder(binding)
-            }
+            TYPE_HEADER -> HeaderViewHolder(ItemCategoryHeaderBinding.inflate(inflater, parent, false))
+            TYPE_TOOL_ROW -> ToolRowViewHolder(ItemToolRowBinding.inflate(inflater, parent, false))
+            else -> ToolViewHolder(ItemToolCardBinding.inflate(inflater, parent, false))
         }
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val item = items[position]) {
             is ToolListItem.Header -> (holder as HeaderViewHolder).bind(item.category)
-            is ToolListItem.Item -> (holder as ToolViewHolder).bind(item.tool)
+            is ToolListItem.Item -> when (holder) {
+                is ToolRowViewHolder -> holder.bind(item.tool)
+                else -> (holder as ToolViewHolder).bind(item.tool)
+            }
         }
     }
 
@@ -62,6 +62,22 @@ class ToolAdapter(
                 }
             }
         }
+    }
+
+    private fun badgeAndTint(tool: ToolItem): Pair<Int, Int> = when (tool.screen) {
+        Screen.ImageToPdf -> R.drawable.bg_icon_badge_purple to R.color.icon_purple
+        Screen.Convert -> R.drawable.bg_icon_badge_blue to R.color.icon_blue
+        Screen.Ocr -> R.drawable.bg_icon_badge_green to R.color.brand_green
+        Screen.ReorderPages -> R.drawable.bg_icon_badge_teal to R.color.icon_teal
+        Screen.DeletePages -> R.drawable.bg_icon_badge_red to R.color.icon_red
+        Screen.Split -> R.drawable.bg_icon_badge_orange to R.color.icon_orange
+        Screen.Merge -> R.drawable.bg_icon_badge_orange to R.color.icon_orange
+        Screen.Compress -> R.drawable.bg_icon_badge_blue to R.color.icon_blue
+        Screen.ProtectPdf -> R.drawable.bg_icon_badge_red to R.color.icon_red
+        Screen.UnprotectPdf -> R.drawable.bg_icon_badge_purple to R.color.icon_purple
+        Screen.Watermark -> R.drawable.bg_icon_badge_teal to R.color.icon_teal
+        Screen.SignPdf -> R.drawable.bg_icon_badge_green to R.color.brand_green
+        else -> R.drawable.bg_icon_badge_purple to R.color.icon_purple
     }
 
     inner class HeaderViewHolder(
@@ -80,26 +96,25 @@ class ToolAdapter(
             binding.toolName.text = tool.name
             binding.toolDescription.text = tool.description
 
-            val ctx = binding.root.context
-            val badge: Int
-            val tint: Int
-            when (tool.screen) {
-                Screen.ImageToPdf -> { badge = R.drawable.bg_icon_badge_purple; tint = R.color.icon_purple }
-                Screen.Convert -> { badge = R.drawable.bg_icon_badge_blue; tint = R.color.icon_blue }
-                Screen.Ocr -> { badge = R.drawable.bg_icon_badge_green; tint = R.color.brand_green }
-                Screen.ReorderPages -> { badge = R.drawable.bg_icon_badge_teal; tint = R.color.icon_teal }
-                Screen.DeletePages -> { badge = R.drawable.bg_icon_badge_red; tint = R.color.icon_red }
-                Screen.Split -> { badge = R.drawable.bg_icon_badge_orange; tint = R.color.icon_orange }
-                Screen.Merge -> { badge = R.drawable.bg_icon_badge_orange; tint = R.color.icon_orange }
-                Screen.Compress -> { badge = R.drawable.bg_icon_badge_blue; tint = R.color.icon_blue }
-                Screen.ProtectPdf -> { badge = R.drawable.bg_icon_badge_red; tint = R.color.icon_red }
-                Screen.UnprotectPdf -> { badge = R.drawable.bg_icon_badge_purple; tint = R.color.icon_purple }
-                Screen.Watermark -> { badge = R.drawable.bg_icon_badge_teal; tint = R.color.icon_teal }
-                Screen.SignPdf -> { badge = R.drawable.bg_icon_badge_green; tint = R.color.brand_green }
-                else -> { badge = R.drawable.bg_icon_badge_purple; tint = R.color.icon_purple }
-            }
+            val (badge, tint) = badgeAndTint(tool)
             binding.iconBadge.setBackgroundResource(badge)
-            binding.toolIcon.setColorFilter(ContextCompat.getColor(ctx, tint))
+            binding.toolIcon.setColorFilter(ContextCompat.getColor(binding.root.context, tint))
+
+            binding.root.setOnClickListener { onToolClick(tool) }
+        }
+    }
+
+    inner class ToolRowViewHolder(
+        private val binding: ItemToolRowBinding
+    ) : RecyclerView.ViewHolder(binding.root) {
+        fun bind(tool: ToolItem) {
+            binding.toolIcon.setImageResource(tool.iconRes)
+            binding.toolName.text = tool.name
+            binding.toolDescription.text = tool.description
+
+            val (badge, tint) = badgeAndTint(tool)
+            binding.iconBadge.setBackgroundResource(badge)
+            binding.toolIcon.setColorFilter(ContextCompat.getColor(binding.root.context, tint))
 
             binding.root.setOnClickListener { onToolClick(tool) }
         }

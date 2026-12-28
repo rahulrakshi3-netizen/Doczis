@@ -20,9 +20,9 @@ class DoczisApp : Application() {
     override fun onCreate() {
         super.onCreate()
         settingsManager = SettingsManager(this)
-        // Doczis is a dark-only app: force dark mode before any activity is created
-        // so AppCompat and Material components never resolve to a light theme.
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+        // Doczis is a light-only app: force light mode before any activity is created
+        // so AppCompat and Material components never resolve to a dark theme.
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         NotificationHelper.createChannel(this)
     }
 }

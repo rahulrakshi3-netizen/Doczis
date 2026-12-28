@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+    <title>Document</title>
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            max-width: 100%;
+            overflow-x: hidden;
+            background: #ffffff;
+            font-family: -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial,
+                "Noto Sans Symbols 2", "Segoe UI Symbol", "Noto Color Emoji", sans-serif;
+            color: #1b1b1b;
+            -webkit-text-size-adjust: 100%;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+        #container {
+            width: 100%;
+            max-width: 100%;
+            padding: 0;
+            overflow-x: hidden;
+        }
+        #container img {
+            max-width: 100%;
+            height: auto;
+        }
+        .status {
+            padding: 32px 16px;
+            text-align: center;
+            color: #6b6b6b;
+            font-size: 14px;
+        }
+
+        /* ---- DOCX: true A4 page view ---- */
+        html.docx-mode,
+        body.docx-mode {
+            background: #e6e9ef;
+        }
+        body.docx-mode #container {
+            padding: 14px 10px 30px;
+            background: #e6e9ef;
+        }
+        /* The rendered pages are wrapped in a scaler so a real A4 sheet can be
+           shown page-for-page (Word's own page margins kept intact) while the
+           whole sheet still fits a phone-width viewport. Pinch-to-zoom stays
+           available in the WebView for reading small print. */
+        body.docx-mode .docx-scaler {
+            margin: 0 auto;
+        }
+        body.docx-mode .docx-wrapper {
+            margin: 0 !important;
+            padding: 0 !important;
+            gap: 22px;
+            display: flex !important;
+            flex-flow: column nowrap !important;
+            align-items: center !important;
+            background: transparent !important;
+            transform-origin: top left;
+        }
+        body.docx-mode .docx-wrapper > section.docx {
+            width: 210mm !important;
+            min-width: 210mm !important;
+            max-width: 210mm !important;
+            min-height: 297mm !important;
+            margin: 0 !important;
+            background: #ffffff !important;
+            border-radius: 2px;
+            box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12),
+                        0 12px 30px rgba(16, 24, 40, 0.18) !important;
+        }
+        body.docx-mode .docx-wrapper > section.docx.docx-landscape {
+            width: 297mm !important;
+            min-width: 297mm !important;
+            max-width: 297mm !important;
+            min-height: 210mm !important;
+        }
+        body.docx-mode .docx-wrapper > section.docx table {
+            max-width: 100% !important;
+        }
+        /* Images keep their aspect ratio and never spill past the page.
+           An absolute max-width is used on purpose: Word anchors/floating
+           images sit in zero-sized wrappers, and a percentage max-width would
+           resolve to 0 and hide the image. */
+        body.docx-mode .docx-wrapper > section.docx img {
+            max-width: 210mm !important;
+            height: auto !important;
+        }
+        body.docx-mode .docx-wrapper > section.docx.docx-landscape img {
+            max-width: 297mm !important;
+        }
+        /* docx-preview injects `hyphens: auto`, which chops words at line ends.
+           Disable hyphenation so words wrap whole; keep break-word only as an
+           overflow guard for genuinely unbreakable tokens. */
+        body.docx-mode .docx-wrapper,
+        body.docx-mode .docx-wrapper * {
+            -webkit-hyphens: none !important;
+            hyphens: none !important;
+            word-break: normal !important;
+            overflow-wrap: break-word !important;
+        }
+
+        /* ---- XLSX ---- */
+        .sheet {
+            background: #ffffff;
+            margin: 0 0 12px 0;
+            padding: 8px;
+            border-radius: 8px;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        .sheet h3 {
+            margin: 4px 4px 8px 4px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .sheet table {
+            border-collapse: collapse;
+            width: 100%;
+            font-size: 12px;
+        }
+        .sheet td, .sheet th {
+            border: 1px solid #d9d9d9;
+            padding: 3px 6px;
+            white-space: nowrap;
+        }
+
+        /* ---- PPTX ---- */
+        .pptx-slide {
+            background: #ffffff;
+            margin: 0 auto 16px auto;
+            max-width: 100%;
+            width: 100% !important;
+        }
+        .pptx-wrapper {
+            width: 100% !important;
+            max-width: 100% !important;
+        }
+        .pptx-slide-wrap {
+            margin: 0 auto !important;
+        }
+
+        /* Presenter controls (normal view) */
+        .pptx-controls {
+            position: sticky;
+            bottom: 0;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 12px;
+            background: rgba(255, 255, 255, 0.96);
+            border-top: 1px solid #ececec;
+        }
+        .pptx-btn {
+            appearance: none;
+            border: 1px solid #d8d8d8;
+            background: #ffffff;
+            color: #1b1b1b;
+            font: inherit;
+            font-size: 14px;
+            line-height: 1;
+            padding: 10px 14px;
+            border-radius: 999px;
+        }
+        .pptx-btn:disabled { opacity: 0.35; }
+        .pptx-counter {
+            min-width: 64px;
+            text-align: center;
+            font-size: 13px;
+            color: #555555;
+        }
+        .pptx-play {
+            background: #0a7d43;
+            border-color: #0a7d43;
+            color: #ffffff;
+        }
+        .pptx-exit, .pptx-hint { display: none; }
+
+        /* Full-screen slideshow: tap anywhere to advance, controls stay
+           available as an optional overlay. */
+        body.pptx-slideshow {
+            background: #0b0b0d;
+            overflow: hidden;
+        }
+        body.pptx-slideshow #container {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100vw;
+            height: 100vh;
+            padding: 0;
+            overflow: hidden;
+            background: #0b0b0d;
+        }
+        body.pptx-slideshow #container .pptx-slide-wrap {
+            box-shadow: none !important;
+        }
+        body.pptx-slideshow .pptx-controls {
+            position: fixed;
+            left: 50%;
+            bottom: max(18px, env(safe-area-inset-bottom));
+            transform: translateX(-50%);
+            z-index: 20;
+            padding: 7px 10px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 999px;
+            background: rgba(24, 24, 28, 0.78);
+        }
+        body.pptx-slideshow .pptx-btn {
+            background: transparent;
+            border-color: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+        }
+        body.pptx-slideshow .pptx-counter {
+            color: rgba(255, 255, 255, 0.85);
+        }
+        body.pptx-slideshow .pptx-play { display: none; }
+        body.pptx-slideshow .pptx-exit {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: fixed;
+            top: max(14px, env(safe-area-inset-top));
+            right: 14px;
+            z-index: 21;
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(24, 24, 28, 0.78);
+            color: #ffffff;
+            font-size: 18px;
+            line-height: 1;
+        }
+        body.pptx-slideshow .pptx-hint {
+            display: block;
+            position: fixed;
+            left: 50%;
+            bottom: calc(max(18px, env(safe-area-inset-bottom)) + 64px);
+            transform: translateX(-50%);
+            z-index: 20;
+            color: rgba(255, 255, 255, 0.75);
+            font-size: 13px;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            pointer-events: none;
+        }
+        body.pptx-slideshow .pptx-hint.show { opacity: 1; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div class="status">Loading&hellip;</div>
+    </div>
+
+    <script src="jszip.min.js"></script>
+    <script src="docx-preview.min.js"></script>
+    <script src="xlsx.full.min.js"></script>
+    <script src="viewer.js"></script>
+</body>
+</html>

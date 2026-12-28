@@ -1,5 +1,6 @@
 package com.doczis.app.ui.documents
 
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -12,14 +13,14 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.doczis.app.R
 import com.doczis.app.data.db.FileEntity
 import com.doczis.app.databinding.FragmentDocumentsBinding
 import com.doczis.app.ui.home.HomeViewModel
-import com.doczis.app.ui.pdfviewer.PdfViewerActivity
-import com.doczis.app.ui.documentviewer.DocumentViewerActivity
-import com.doczis.app.ui.imageviewer.ImageViewerActivity
+import com.doczis.app.util.DocumentAccess
+import com.doczis.app.util.ViewerRouter
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.io.File
@@ -30,6 +31,8 @@ class DocumentsFragment : Fragment() {
     private val binding get() = _binding!!
     private lateinit var viewModel: HomeViewModel
     private lateinit var adapter: DocumentFileAdapter
+    private var currentFiles: List<FileEntity> = emptyList()
+    private var gridMode = false
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
@@ -62,20 +65,44 @@ class DocumentsFragment : Fragment() {
             }
         )
 
-        binding.documentsRecyclerView.apply {
-            layoutManager = LinearLayoutManager(requireContext())
-            adapter = this@DocumentsFragment.adapter
-        }
+        gridMode = requireActivity()
+            .getSharedPreferences("doczis_ui", Context.MODE_PRIVATE)
+            .getBoolean("documents_view_mode", false)
+        adapter.gridMode = gridMode
+        binding.documentsRecyclerView.adapter = adapter
+        configureLayout()
 
         setupChips()
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.displayFiles.collectLatest { files ->
+                currentFiles = files
                 binding.emptyState.isVisible = files.isEmpty()
                 binding.documentsRecyclerView.isVisible = files.isNotEmpty()
                 binding.docCount.text = "${files.size} Documents"
                 adapter.submitList(files)
             }
+        }
+    }
+
+    /**
+     * Switches between the row and 2-column grid layout. Called from
+     * [MainActivity] through the header's view-toggle button (right side).
+     */
+    fun setGridMode(gridMode: Boolean) {
+        if (this.gridMode == gridMode) return
+        this.gridMode = gridMode
+        adapter.gridMode = gridMode
+        configureLayout()
+        adapter.notifyDataSetChanged()
+        adapter.submitList(currentFiles)
+    }
+
+    private fun configureLayout() {
+        binding.documentsRecyclerView.layoutManager = if (gridMode) {
+            GridLayoutManager(requireContext(), 2)
+        } else {
+            LinearLayoutManager(requireContext())
         }
     }
 
@@ -122,7 +149,11 @@ class DocumentsFragment : Fragment() {
                 else files.filter {
                     when (type) {
                         "pdf" -> it.fileName.lowercase().endsWith(".pdf")
-                        "docx" -> it.fileName.lowercase().endsWith(".docx") || it.fileName.lowercase().endsWith(".pptx")
+                        "docx" -> it.fileName.lowercase().let { n ->
+                            n.endsWith(".docx") || n.endsWith(".doc") ||
+                                n.endsWith(".pptx") || n.endsWith(".ppt") ||
+                                n.endsWith(".xlsx") || n.endsWith(".xls")
+                        }
                         "image" -> it.fileName.lowercase().let { n ->
                             n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png") || n.endsWith(".webp") || n.endsWith(".gif")
                         }
@@ -132,38 +163,59 @@ class DocumentsFragment : Fragment() {
                 binding.emptyState.isVisible = filtered.isEmpty()
                 binding.documentsRecyclerView.isVisible = filtered.isNotEmpty()
                 binding.docCount.text = "${filtered.size} Documents"
+                currentFiles = filtered
                 adapter.submitList(filtered)
             }
         }
     }
 
     private fun launchViewer(file: FileEntity) {
-        val uri = uriFromPath(file.filePath) ?: return
-        val name = file.fileName.lowercase()
-        val cls = when {
-            name.endsWith(".pdf") -> PdfViewerActivity::class.java
-            name.endsWith(".docx") || name.endsWith(".pptx") -> DocumentViewerActivity::class.java
-            name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".webp") || name.endsWith(".gif") -> ImageViewerActivity::class.java
-            else -> PdfViewerActivity::class.java
+        val context = requireContext()
+        val uri = uriFromPath(file.filePath)
+        if (uri == null || !DocumentAccess.canRead(context, uri)) {
+            // The old picker grant is gone (or the file was moved). Drop the
+            // dead entry instead of letting startActivity throw a SecurityException.
+            viewModel.deleteFile(file)
+            Toast.makeText(
+                context,
+                "This file can no longer be opened. Add it again with +.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
         }
-        val intent = android.content.Intent(requireContext(), cls).apply {
+        val cls = ViewerRouter.viewerFor(file.fileName)
+        if (cls == null) {
+            Toast.makeText(
+                context,
+                "Doczis can't open \"${file.fileName}\".\nSupported: ${ViewerRouter.SUPPORTED_HINT}",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        val intent = android.content.Intent(context, cls).apply {
             data = uri
             addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addCategory(android.content.Intent.CATEGORY_DEFAULT)
+            putExtra("file_name", file.fileName)
         }
-        startActivity(intent)
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            com.doczis.app.util.ErrorHandler.logError("openRecent", e)
+            Toast.makeText(context, "Cannot open this file", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun uriFromPath(path: String): Uri? {
-        return if (path.startsWith("content://")) {
-            Uri.parse(path)
-        } else {
-            val file = File(path)
-            if (!file.exists()) {
-                Toast.makeText(requireContext(), "File not found", Toast.LENGTH_SHORT).show()
-                return null
+        return runCatching {
+            if (path.startsWith("content://")) {
+                Uri.parse(path)
+            } else {
+                val file = File(path)
+                if (!file.exists() || !file.canRead()) return null
+                FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", file)
             }
-            FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", file)
-        }
+        }.getOrNull()
     }
 
     override fun onDestroyView() {

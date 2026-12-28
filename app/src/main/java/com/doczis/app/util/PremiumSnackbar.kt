@@ -7,9 +7,6 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import androidx.core.content.FileProvider
 import com.doczis.app.databinding.ViewPremiumSnackbarBinding
-import com.doczis.app.ui.pdfviewer.PdfViewerActivity
-import com.doczis.app.ui.documentviewer.DocumentViewerActivity
-import com.doczis.app.ui.imageviewer.ImageViewerActivity
 import java.io.File
 
 object PremiumSnackbar {
@@ -49,18 +46,15 @@ object PremiumSnackbar {
                     } else {
                         filePath
                     }.lowercase()
-                    val cls = when {
-                        name.endsWith(".pdf") -> PdfViewerActivity::class.java
-                        name.endsWith(".docx") || name.endsWith(".pptx") -> DocumentViewerActivity::class.java
-                        name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".webp") || name.endsWith(".gif") -> ImageViewerActivity::class.java
-                        else -> PdfViewerActivity::class.java
+                    val cls = ViewerRouter.viewerFor(name)
+                    if (cls != null) {
+                        val intent = android.content.Intent(context, cls).apply {
+                            data = uri
+                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
                     }
-                    val intent = android.content.Intent(context, cls).apply {
-                        data = uri
-                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(intent)
                 } catch (_: Exception) {}
                 dismiss()
             }

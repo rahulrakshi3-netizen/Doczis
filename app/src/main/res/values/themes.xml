@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Doczis" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.Doczis" parent="Theme.Material3.Light.NoActionBar">
         <item name="colorPrimary">@color/primary</item>
         <item name="colorOnPrimary">@color/on_primary</item>
         <item name="colorPrimaryContainer">@color/primary_container</item>
@@ -21,9 +21,9 @@
     </style>
 
     <style name="Widget.Doczis.BottomNav.ActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
-        <item name="android:color">@color/brand_green</item>
-        <item name="android:width">56dp</item>
-        <item name="android:height">28dp</item>
+        <item name="android:color">@color/nav_indicator_bg</item>
+        <item name="android:width">46dp</item>
+        <item name="android:height">24dp</item>
     </style>
 
     <style name="Widget.Doczis.Chip.Filter" parent="Widget.Material3.Chip.Filter">

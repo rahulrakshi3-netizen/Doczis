@@ -2,15 +2,12 @@ package com.doczis.app.ui.pdfviewer
 
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.pdf.PdfDocument
+import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
-import android.view.View
+import android.util.LruCache
 import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -20,39 +17,61 @@ import androidx.core.view.isVisible
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
-import com.doczis.app.R
+import com.doczis.app.DoczisApp
 import com.doczis.app.databinding.ActivityPdfViewerBinding
 import com.doczis.app.util.Debounce
+import com.doczis.app.util.DocumentAccess
 import com.doczis.app.util.ErrorHandler
-import dagger.hilt.android.AndroidEntryPoint
 import com.doczis.app.util.FileSaveManager
-import com.doczis.app.util.MemoryMonitor
 import com.doczis.app.util.NotificationHelper
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
+/**
+ * PDF viewer built on the platform [PdfRenderer].
+ *
+ * Pages are shown as one continuous, stitched document (see [PdfPagesView]) so
+ * zooming and panning span page boundaries, while page bitmaps are rendered
+ * lazily on a single background thread and cached in a byte-bounded [LruCache].
+ * Memory therefore stays flat regardless of document length, letting large
+ * (70-100+ page) PDFs open and scroll without OutOfMemoryError.
+ */
 @AndroidEntryPoint
-class PdfViewerActivity : AppCompatActivity() {
+class PdfViewerActivity : AppCompatActivity(), PdfPagesView.PageProvider {
 
     private lateinit var binding: ActivityPdfViewerBinding
     private var renderer: PdfRenderer? = null
     private var fd: ParcelFileDescriptor? = null
-    private var pageCount = 0
-    private var pageHeights: IntArray? = null
+    override var pageCount = 0
+    private var pageAspects: FloatArray = FloatArray(0)
     private var fileName = "PDF"
     private var currentFile: File? = null
     private var originalUri: Uri? = null
+
+    private val renderDispatcher = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "pdf-render").apply { priority = Thread.NORM_PRIORITY }
+    }.asCoroutineDispatcher()
+
+    private val inFlight = HashSet<Int>()
+
+    private val bitmapCache = object : LruCache<Int, Bitmap>(cacheSizeBytes()) {
+        override fun sizeOf(key: Int, value: Bitmap): Int = value.byteCount
+        // Do not recycle on eviction: the bitmap may still be attached to a draw.
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityPdfViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        val uri = intent.data ?: run {
+        val uri = intent.data ?: intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) ?: run {
             Toast.makeText(this, "No file specified", Toast.LENGTH_SHORT).show()
             finish()
             return
@@ -60,9 +79,15 @@ class PdfViewerActivity : AppCompatActivity() {
         originalUri = uri
 
         binding.backButton.setOnClickListener { finish() }
-        binding.zoomImageView.setOnClickListener { toggleUI() }
+        binding.pdfPagesView.setOnClickListener { toggleUI() }
 
-        loadPdfAsync(uri)
+        try {
+            loadPdfAsync(uri)
+        } catch (e: Exception) {
+            ErrorHandler.logError("PdfViewerOnCreate", e)
+            Toast.makeText(this, "Failed to open PDF", Toast.LENGTH_LONG).show()
+            finish()
+        }
     }
 
     private fun loadPdfAsync(uri: Uri) {
@@ -70,65 +95,166 @@ class PdfViewerActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) {
-                    loadAndMeasurePdf(uri)
-                }
-                result.onSuccess { (tempFile, renderW, totalH, heights, scale) ->
-                    currentFile = tempFile
-                    pageHeights = heights
-                    pageCount = heights.size
-                    fileName = FileSaveManager.getFileName(this@PdfViewerActivity, uri, "PDF")
-
-                    val safeTotalH = totalH.coerceAtMost(16000)
-
-                    val bigBitmap = withContext(Dispatchers.IO) {
-                        try {
-                            renderAllPages(renderW, safeTotalH, heights)
-                        } catch (e: OutOfMemoryError) {
-                            val halfW = (renderW * 0.5f).toInt().coerceAtLeast(360)
-                            val halfHeights = heights.map { (it * 0.5f).toInt() }.toIntArray()
-                            val halfTotal = halfHeights.sum()
-                            renderAllPages(halfW, halfTotal.coerceAtMost(8000), halfHeights)
-                        }
-                    }
-
-                    binding.zoomImageView.setImageBitmap(bigBitmap)
-                    binding.zoomImageView.post {
-                        binding.zoomImageView.scrollPaddingTop = binding.topBar.height.toFloat()
-                        binding.zoomImageView.scrollPaddingBottom = binding.bottomBar.height.toFloat()
-                        binding.zoomImageView.fitToWidth()
-                    }
-                    binding.progressOverlay.isVisible = false
-
-                    binding.pageIndicatorTop.text = fileName
-                    updatePageIndicator(0)
-
-                    binding.zoomImageView.setOnScrollCallback(object : ZoomableImageView.OnScrollCallback {
-                        override fun onScroll(transY: Float) { updatePageFromScroll(transY) }
-                    })
-                    binding.zoomImageView.setOnZoomCallback(object : ZoomableImageView.OnZoomCallback {
-                        override fun onZoom(transY: Float) { updatePageFromScroll(transY) }
-                    })
-
-                    setupBottomBar(tempFile)
-                    goImmersive()
-                }.onFailure { error ->
-                    withContext(Dispatchers.Main) {
-                        binding.progressOverlay.isVisible = false
-                        if (error is SecurityException) {
-                            showPasswordDialog(uri)
-                        } else {
-                            Toast.makeText(this@PdfViewerActivity, error.message ?: "Failed to open PDF", Toast.LENGTH_LONG).show()
-                            finish()
-                        }
-                    }
-                }
+                withContext(renderDispatcher) { openAndMeasure(uri) }
             } catch (e: Throwable) {
                 binding.progressOverlay.isVisible = false
-                ErrorHandler.logError("loadPdf", e)
-                Toast.makeText(this@PdfViewerActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
-                finish()
+                if (e is SecurityException) {
+                    // PdfRenderer only throws SecurityException for encrypted
+                    // documents. A SecurityException thrown while copying the
+                    // file (e.g. a revoked URI grant) is not a password issue.
+                    val copied = currentFile
+                    if (copied != null && copied.length() > 0) {
+                        showPasswordDialog(uri)
+                    } else {
+                        showOpenFailure(
+                            uri,
+                            "Doczis could not read this file. Try adding it again with +."
+                        )
+                    }
+                } else {
+                    ErrorHandler.logError("loadPdf", e)
+                    val msg = e.message ?: "Failed to open PDF"
+                    if (msg.contains("password", true) || msg.contains("encrypted", true)) {
+                        Toast.makeText(this@PdfViewerActivity, msg, Toast.LENGTH_LONG).show()
+                        showPasswordDialog(uri)
+                        return@launch
+                    }
+                    showOpenFailure(uri, msg)
+                }
+                return@launch
             }
+
+            binding.pageIndicatorTop.text = fileName
+            binding.pdfPagesView.setProvider(this@PdfViewerActivity)
+            binding.pdfPagesView.post {
+                binding.pdfPagesView.paddingTop = binding.topBar.height.toFloat()
+                binding.pdfPagesView.paddingBottom = binding.bottomBar.height.toFloat()
+            }
+            updatePageIndicator(0)
+            binding.progressOverlay.isVisible = false
+            setupBottomBar(currentFile!!)
+            recordViewedDocument()
+            goImmersive()
+        }
+    }
+
+    private fun openAndMeasure(uri: Uri) {
+        val tempFile = File(cacheDir, "view_${System.nanoTime()}.pdf")
+        try {
+            val input = contentResolver.openInputStream(uri) ?: throw IllegalStateException("Cannot read file")
+            input.use { stream ->
+                FileOutputStream(tempFile).use { output -> stream.copyTo(output) }
+            }
+        } catch (e: SecurityException) {
+            throw e
+        } catch (e: Exception) {
+            throw IllegalStateException("Cannot read file: ${e.message}", e)
+        }
+
+        if (tempFile.length() == 0L) {
+            tempFile.delete()
+            throw IllegalStateException("File is empty")
+        }
+        if (tempFile.length() > MAX_FILE_BYTES) {
+            val size = FileSaveManager.formatSize(tempFile.length())
+            tempFile.delete()
+            throw IllegalStateException("File too large to preview ($size)")
+        }
+
+        currentFile = tempFile
+        try {
+            fd = ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            renderer = PdfRenderer(fd!!)
+        } catch (e: SecurityException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message ?: ""
+            if (msg.contains("password", true) || msg.contains("encrypt", true) || msg.contains("security", true)) {
+                throw SecurityException("Password required")
+            }
+            // Try PDFBox as fallback for some PDFs
+            try {
+                val doc = PDDocument.load(tempFile)
+                if (doc.isEncrypted) {
+                    doc.close()
+                    throw SecurityException("Password required")
+                }
+                doc.close()
+            } catch (e2: SecurityException) {
+                throw e2
+            } catch (_: Exception) {}
+            throw e
+        }
+        pageCount = renderer!!.pageCount
+        if (pageCount == 0) throw IllegalStateException("Empty PDF")
+
+        pageAspects = FloatArray(pageCount)
+        for (i in 0 until pageCount) {
+            val page = renderer!!.openPage(i)
+            pageAspects[i] = if (page.width > 0) page.height.toFloat() / page.width.toFloat() else 1.4f
+            page.close()
+        }
+
+        fileName = intent?.getStringExtra("file_name") ?: FileSaveManager.getFileName(this, uri, "PDF")
+        ErrorHandler.log("PdfViewer", "Opened: $fileName, $pageCount pages, ${FileSaveManager.formatSize(tempFile.length())}")
+    }
+
+    // ---- PdfPagesView.PageProvider ----
+
+    override fun aspectOf(index: Int): Float =
+        if (index in pageAspects.indices) pageAspects[index] else 1.4f
+
+    override fun cachedBitmap(index: Int): Bitmap? = bitmapCache.get(index)
+
+    override fun requestBitmap(index: Int, widthPx: Int) {
+        synchronized(inFlight) {
+            if (!inFlight.add(index)) return
+        }
+        lifecycleScope.launch {
+            val bitmap = withContext(renderDispatcher) { renderPage(index, widthPx) }
+            synchronized(inFlight) { inFlight.remove(index) }
+            if (bitmap != null) {
+                bitmapCache.put(index, bitmap)
+            }
+            binding.pdfPagesView.onPageBitmapReady(index)
+        }
+    }
+
+    override fun onVisiblePageChanged(index: Int) {
+        updatePageIndicator(index)
+    }
+
+    private fun renderPage(index: Int, targetW: Int): Bitmap? {
+        val r = renderer ?: return null
+        if (index < 0 || index >= pageCount) return null
+        val width = if (targetW > 0) targetW else resources.displayMetrics.widthPixels
+        return renderPageAt(r, index, width)
+    }
+
+    private fun renderPageAt(r: PdfRenderer, index: Int, targetW: Int): Bitmap? {
+        var page: PdfRenderer.Page? = null
+        try {
+            page = r.openPage(index)
+            val scale = targetW.toFloat() / page.width
+            val w = targetW
+            val h = (page.height * scale).toInt().coerceAtLeast(1)
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(Color.WHITE)
+            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            return bitmap
+        } catch (oom: OutOfMemoryError) {
+            ErrorHandler.logError("renderPage_$index OOM", oom)
+            return try {
+                if (targetW > 600) renderPageAt(r, index, targetW / 2) else null
+            } catch (e: Throwable) {
+                ErrorHandler.logError("renderPage_$index fallback", e)
+                null
+            }
+        } catch (e: Exception) {
+            ErrorHandler.logError("renderPage_$index", e)
+            return null
+        } finally {
+            try { page?.close() } catch (_: Exception) {}
         }
     }
 
@@ -154,33 +280,99 @@ class PdfViewerActivity : AppCompatActivity() {
             .show()
     }
 
+    /** Shown when neither PdfRenderer nor the PDFBox fallback can open the file. */
+    private fun showOpenFailure(uri: Uri, message: String) {
+        binding.progressOverlay.isVisible = false
+        AlertDialog.Builder(this)
+            .setTitle("Couldn't open this file")
+            .setMessage(
+                "$message\n\nIf the file is not really a PDF, you can open it with another app."
+            )
+            .setPositiveButton("Open with another app") { _, _ ->
+                openWithAnotherApp(uri)
+                finish()
+            }
+            .setNegativeButton("Close") { _, _ -> finish() }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun openWithAnotherApp(uri: Uri) {
+        runCatching {
+            val mime = contentResolver.getType(uri)
+                ?: com.doczis.app.util.ViewerRouter.mimeTypeFor(fileName)
+            val view = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(view, "Open with"))
+        }.onFailure {
+            Toast.makeText(this, "No other app can open this file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun decryptAndOpen(uri: Uri, password: String) {
         binding.progressOverlay.isVisible = true
         lifecycleScope.launch {
             try {
-                val decryptedFile = withContext(Dispatchers.IO) {
-                    decryptPdf(uri, password)
+                val decryptedFile = withContext(renderDispatcher) { decryptPdf(uri, password) }
+                currentFile = decryptedFile
+                originalUri = uri
+                fileName = FileSaveManager.getFileName(this@PdfViewerActivity, uri, "PDF")
+                try {
+                    cleanupRenderer()
+                } catch (_: Exception) {}
+                withContext(renderDispatcher) {
+                    fd = ParcelFileDescriptor.open(decryptedFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                    try {
+                        renderer = PdfRenderer(fd!!)
+                    } catch (e: Exception) {
+                        throw e
+                    }
+                    pageCount = renderer!!.pageCount
+                    if (pageCount == 0) throw IllegalStateException("Empty PDF")
+                    pageAspects = FloatArray(pageCount)
+                    for (i in 0 until pageCount) {
+                        val page = renderer!!.openPage(i)
+                        pageAspects[i] = if (page.width > 0) page.height.toFloat() / page.width.toFloat() else 1.4f
+                        page.close()
+                    }
                 }
-                val fileUri = FileProvider.getUriForFile(this@PdfViewerActivity, "${packageName}.fileprovider", decryptedFile)
-                loadPdfAsync(fileUri)
+                binding.pageIndicatorTop.text = fileName
+                binding.pdfPagesView.setProvider(this@PdfViewerActivity)
+                binding.pdfPagesView.post {
+                    binding.pdfPagesView.paddingTop = binding.topBar.height.toFloat()
+                    binding.pdfPagesView.paddingBottom = binding.bottomBar.height.toFloat()
+                }
+                updatePageIndicator(0)
+                binding.progressOverlay.isVisible = false
+                setupBottomBar(decryptedFile)
+                recordViewedDocument()
+                goImmersive()
             } catch (e: Exception) {
                 binding.progressOverlay.isVisible = false
                 ErrorHandler.logError("decryptPdf", e)
-                val msg = when {
-                    e.message?.contains("password", true) == true -> "Incorrect password"
-                    else -> "Could not open: ${e.message}"
+                val wrongPassword = e.message?.contains("password", true) == true
+                val msg = if (wrongPassword) "Incorrect password" else "Could not open: ${e.message}"
+                if (wrongPassword) {
+                    Toast.makeText(this@PdfViewerActivity, msg, Toast.LENGTH_LONG).show()
+                    showPasswordDialog(uri)
+                } else {
+                    showOpenFailure(uri, msg)
                 }
-                Toast.makeText(this@PdfViewerActivity, msg, Toast.LENGTH_LONG).show()
-                showPasswordDialog(uri)
             }
         }
     }
 
     private fun decryptPdf(uri: Uri, password: String): File {
         val tempFile = File(cacheDir, "decrypt_${System.nanoTime()}.pdf")
-        contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(tempFile).use { output -> input.copyTo(output) }
-        } ?: throw Exception("Cannot read file")
+        try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tempFile).use { output -> input.copyTo(output) }
+            } ?: throw Exception("Cannot read file")
+        } catch (e: Exception) {
+            throw Exception("Cannot read file", e)
+        }
 
         val doc = PDDocument.load(tempFile, password)
         doc.setAllSecurityToBeRemoved(true)
@@ -189,127 +381,18 @@ class PdfViewerActivity : AppCompatActivity() {
         return tempFile
     }
 
-    private data class PdfLoadResult(
-        val tempFile: File,
-        val renderW: Int,
-        val totalH: Int,
-        val heights: IntArray,
-        val scale: Float
-    )
-
-    private fun loadAndMeasurePdf(uri: Uri): Result<PdfLoadResult> = runCatching {
-        val tempFile = File(cacheDir, "view_${System.nanoTime()}.pdf")
-        contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(tempFile).use { output -> input.copyTo(output) }
-        } ?: throw IllegalStateException("Cannot read file")
-
-        if (tempFile.length() > 200L * 1024 * 1024) {
-            throw OutOfMemoryError("File too large (${FileSaveManager.formatSize(tempFile.length())})")
-        }
-
-        fd = ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
-        renderer = PdfRenderer(fd!!)
-        pageCount = renderer!!.pageCount
-
-        if (pageCount == 0) throw IllegalStateException("Empty PDF")
-
-        fileName = FileSaveManager.getFileName(this, uri, "PDF")
-
-        val dm = resources.displayMetrics
-        val screenW = dm.widthPixels
-        val renderScaleMultiplier = 1.2f
-
-        val maxPages = 50
-        val pagesToRender = minOf(pageCount, maxPages)
-
-        val first = renderer!!.openPage(0)
-        val baseScale = screenW.toFloat() / first.width
-        val renderScale = baseScale * renderScaleMultiplier
-        first.close()
-
-        val heights = IntArray(pagesToRender)
-        var totalH = 0
-
-        for (i in 0 until pagesToRender) {
-            val page = renderer!!.openPage(i)
-            heights[i] = (page.height * renderScale).toInt()
-            totalH += heights[i]
-            page.close()
-        }
-
-        val renderW = (screenW * renderScaleMultiplier).toInt()
-        val adjustedScale = renderScale
-
-        pdfInfo(fileName, pageCount, tempFile.length())
-        PdfLoadResult(tempFile, renderW, totalH, heights, adjustedScale)
-    }
-
-    private fun renderAllPages(
-        renderW: Int,
-        safeTotalH: Int,
-        heights: IntArray
-    ): Bitmap {
-        val renderer = renderer ?: throw IllegalStateException("Renderer not initialized")
-        val pagesToRender = heights.size
-
-        val bitmapConfig = Bitmap.Config.ARGB_8888
-        val bigBitmap: Bitmap = try {
-            Bitmap.createBitmap(renderW, safeTotalH, bitmapConfig).apply {
-                eraseColor(0xFFFFFFFF.toInt())
-            }
-        } catch (e: OutOfMemoryError) {
-            ErrorHandler.logError("createBigBitmap OOM", e)
-            try {
-                Bitmap.createBitmap(renderW.coerceAtMost(480), safeTotalH.coerceAtMost(1000), bitmapConfig).apply {
-                    eraseColor(0xFFFFFFFF.toInt())
-                }
-            } catch (e2: OutOfMemoryError) {
-                ErrorHandler.logError("createBigBitmap OOM fallback", e2)
-                Bitmap.createBitmap(360, 500, bitmapConfig).apply {
-                    eraseColor(0xFFFFFFFF.toInt())
+    private fun recordViewedDocument() {
+        val source = originalUri ?: return
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val path = DocumentAccess.readablePathFor(this@PdfViewerActivity, source, fileName)
+                        ?: return@runCatching
+                    val size = currentFile?.length() ?: 0L
+                    (application as DoczisApp).fileRepository.recordViewedFile(fileName, path, size)
                 }
             }
         }
-        val canvas = Canvas(bigBitmap)
-        val paint = Paint().apply { isFilterBitmap = true }
-        var yOff = 0
-
-        for (i in 0 until pagesToRender) {
-            if (yOff >= bigBitmap.height) break
-            val pageH = heights[i].coerceAtMost(bigBitmap.height - yOff)
-            if (pageH <= 0) break
-
-            var pageBitmap: Bitmap? = null
-            try {
-                val page = renderer.openPage(i) ?: continue
-                pageBitmap = Bitmap.createBitmap(renderW, pageH, Bitmap.Config.ARGB_8888)
-                page.render(pageBitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                page.close()
-
-                canvas.drawBitmap(pageBitmap, 0f, yOff.toFloat(), paint)
-            } catch (e: OutOfMemoryError) {
-                ErrorHandler.logError("renderPage_$i OOM", e)
-                break
-            } catch (e: Exception) {
-                ErrorHandler.logError("renderPage_$i", e)
-            } finally {
-                pageBitmap?.recycle()
-            }
-
-            if (i < pagesToRender - 1 && yOff + pageH < bigBitmap.height) {
-                paint.color = 0xFFCFD8DC.toInt()
-                canvas.drawRect(0f, (yOff + pageH - 1).toFloat(), renderW.toFloat(), (yOff + pageH + 1).toFloat(), paint)
-                paint.isFilterBitmap = true
-            }
-            yOff += pageH
-        }
-
-        MemoryMonitor.logMemory(this, "renderComplete")
-        return bigBitmap
-    }
-
-    private fun pdfInfo(name: String, pages: Int, size: Long) {
-        ErrorHandler.log("PdfViewer", "Opened: $name, $pages pages, ${FileSaveManager.formatSize(size)}")
     }
 
     override fun onDestroy() {
@@ -317,17 +400,26 @@ class PdfViewerActivity : AppCompatActivity() {
         cleanup()
     }
 
-    private fun cleanup() {
+    private fun cleanupRenderer() {
         try { renderer?.close() } catch (_: Exception) {}
         renderer = null
         try { fd?.close() } catch (_: Exception) {}
         fd = null
+    }
+
+    private fun cleanup() {
+        cleanupRenderer()
+        synchronized(inFlight) { inFlight.clear() }
+        bitmapCache.evictAll()
+        try { renderDispatcher.close() } catch (_: Exception) {}
+        try { currentFile?.delete() } catch (_: Exception) {}
         currentFile = null
     }
 
     private fun setupBottomBar(cachedFile: File) {
         binding.shareButton.setOnClickListener {
-            val shareUri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", cachedFile)
+            val shareFile = currentFile ?: cachedFile
+            val shareUri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", shareFile)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/pdf"
                 putExtra(Intent.EXTRA_STREAM, shareUri)
@@ -336,7 +428,7 @@ class PdfViewerActivity : AppCompatActivity() {
             startActivity(Intent.createChooser(intent, "Share PDF"))
         }
 
-        binding.toolsButton.setOnClickListener { view ->
+        binding.toolsButton.setOnClickListener {
             AlertDialog.Builder(this)
                 .setTitle("Tools")
                 .setItems(arrayOf("Go to Page")) { _, which ->
@@ -347,7 +439,7 @@ class PdfViewerActivity : AppCompatActivity() {
                 .show()
         }
 
-        binding.moreButton.setOnClickListener { view ->
+        binding.moreButton.setOnClickListener {
             val items = arrayOf("Rename", "Save to Device", "Delete", "Details")
             AlertDialog.Builder(this)
                 .setTitle("Options")
@@ -368,7 +460,6 @@ class PdfViewerActivity : AppCompatActivity() {
     }
 
     private fun goToPage() {
-        val heights = pageHeights ?: return
         val input = EditText(this).apply {
             hint = "Page (1-$pageCount)"
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
@@ -379,14 +470,11 @@ class PdfViewerActivity : AppCompatActivity() {
             .setPositiveButton("Go") { _, _ ->
                 val pageNum = input.text.toString().toIntOrNull()
                 if (pageNum == null || pageNum < 1 || pageNum > pageCount) {
-                    Toast.makeText(this, "Enter a number between 1 and $pageCount", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@PdfViewerActivity, "Enter a number between 1 and $pageCount", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
-                var bitmapY = 0
-                for (i in 0 until pageNum - 1) {
-                    bitmapY += heights[i]
-                }
-                binding.zoomImageView.scrollToBitmapY(bitmapY)
+                binding.pdfPagesView.scrollToPage(pageNum - 1)
+                updatePageIndicator(pageNum - 1)
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -468,32 +556,15 @@ class PdfViewerActivity : AppCompatActivity() {
         }.show()
     }
 
-    private fun updatePageFromScroll(transY: Float) {
-        val h = pageHeights ?: return
-        if (h.isEmpty()) return
-        val scale = binding.zoomImageView.getCurrentScale()
-        val absY = (-transY) / scale
-        var cum = 0
-        for (i in h.indices) {
-            cum += h[i]
-            if (absY < cum) {
-                updatePageIndicator(i)
-                return
-            }
-        }
-        updatePageIndicator(h.lastIndex)
-    }
-
     private fun updatePageIndicator(currentIndex: Int) {
-        val page = currentIndex + 1
-        val totalShown = minOf(pageCount, pageHeights?.size ?: pageCount)
-        binding.pageIndicatorRight.text = "$page / $totalShown"
+        val page = (currentIndex + 1).coerceIn(1, pageCount.coerceAtLeast(1))
+        binding.pageIndicatorRight.text = "$page / $pageCount"
     }
 
     private var uiVisible = true
     private fun toggleUI() {
         uiVisible = !uiVisible
-        val vis = if (uiVisible) View.VISIBLE else View.GONE
+        val vis = if (uiVisible) android.view.View.VISIBLE else android.view.View.GONE
         binding.topBar.visibility = vis
         binding.bottomBar.visibility = vis
         binding.pageIndicatorRight.visibility = vis
@@ -526,5 +597,11 @@ class PdfViewerActivity : AppCompatActivity() {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         startActivity(intent)
+    }
+
+    private companion object {
+        const val MAX_FILE_BYTES = 500L * 1024 * 1024
+        fun cacheSizeBytes(): Int =
+            (Runtime.getRuntime().maxMemory() / 8).toInt().coerceAtLeast(8 * 1024 * 1024)
     }
 }
